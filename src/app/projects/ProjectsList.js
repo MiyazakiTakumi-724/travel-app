@@ -200,7 +200,12 @@ export default function ProjectsList({ projects, guestProjects = [] }) {
 
       {isOpen && (
         <Modal title="新しいプロジェクトを作成" onClose={() => setIsOpen(false)}>
-          <form action={handleCreateProject} className="flex flex-col gap-5">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              handleCreateProject(new FormData(event.currentTarget));
+            }}
+            className="flex flex-col gap-5">
             <ProjectFormFields />
             {createError && (
               <p role="alert" className="rounded-lg bg-[#FCECE8] px-4 py-3 text-sm font-bold text-pay">

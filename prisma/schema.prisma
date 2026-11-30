@@ -139,4 +139,5 @@ model GuestCodeAttempt {
   createdAt DateTime @default(now())
 
   @@index([key, createdAt])
+  @@index([createdAt])
 }

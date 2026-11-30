@@ -22,60 +22,82 @@ vi.mock("@/lib/prisma", () => {
       if (cond && typeof cond === "object" && "not" in cond) return row[key] !== cond.not;
       return row[key] === cond;
     });
-  return {
-    prisma: {
-      project: {
-        findUnique: async ({ where, include }) => {
-          const project = db.projects.find((p) => p.id === where.id);
-          if (!project) return null;
-          return include?.participants
-            ? { ...project, participants: db.participants.filter((p) => p.projectId === project.id) }
-            : { ...project };
-        },
-        update: async ({ where, data }) => Object.assign(db.projects.find((p) => p.id === where.id), data),
-        delete: async ({ where }) => {
-          db.projects = db.projects.filter((p) => p.id !== where.id);
-        },
+  const prisma = {
+    project: {
+      findUnique: async ({ where, include }) => {
+        const project = db.projects.find((p) => p.id === where.id);
+        if (!project) return null;
+        return include?.participants
+          ? { ...project, participants: db.participants.filter((p) => p.projectId === project.id) }
+          : { ...project };
       },
-      participant: {
-        findUnique: async ({ where }) => db.participants.find((p) => matches(p, where)) ?? null,
-        findMany: async ({ where }) => db.participants.filter((p) => matches(p, where)),
-        count: async ({ where }) => db.participants.filter((p) => matches(p, where)).length,
-        update: async ({ where, data }) => Object.assign(db.participants.find((p) => p.id === where.id), data),
-        findFirst: async ({ where, include }) => {
-          const participant = db.participants.find((p) => matches(p, where));
-          if (!participant) return null;
-          return include?._count
-            ? { ...participant, _count: { payments: db.payments.filter((p) => p.payerId === participant.id).length } }
-            : { ...participant };
-        },
-        updateMany: async ({ where, data }) => {
-          db.participants.filter((p) => matches(p, where)).forEach((p) => Object.assign(p, data));
-        },
-        delete: async ({ where }) => {
-          // DB の制約（支払いが残っている参加者は消せない）を真似する
-          if (db.payments.some((p) => p.payerId === where.id)) {
-            throw Object.assign(new Error("Foreign key constraint violated"), { code: "P2003" });
-          }
-          db.participants = db.participants.filter((p) => p.id !== where.id);
-        },
-      },
-      payment: {
-        findUnique: async ({ where }) => db.payments.find((p) => p.id === where.id) ?? null,
-        count: async ({ where }) => db.payments.filter((p) => matches(p, where)).length,
-        create: async ({ data }) => db.payments.push({ ...data }),
-        createMany: async ({ data }) => {
-          data.forEach((row, index) => db.payments.push({ id: `new-${index}`, ...row }));
-        },
-        updateMany: async ({ where, data }) => {
-          db.payments.filter((p) => matches(p, where)).forEach((p) => Object.assign(p, data));
-        },
-        deleteMany: async ({ where }) => {
-          db.payments = db.payments.filter((p) => !matches(p, where));
-        },
+      update: async ({ where, data }) => Object.assign(db.projects.find((p) => p.id === where.id), data),
+      delete: async ({ where }) => {
+        db.projects = db.projects.filter((p) => p.id !== where.id);
       },
     },
+    participant: {
+      findUnique: async ({ where }) => db.participants.find((p) => matches(p, where)) ?? null,
+      findMany: async ({ where }) => db.participants.filter((p) => matches(p, where)),
+      count: async ({ where }) => db.participants.filter((p) => matches(p, where)).length,
+      update: async ({ where, data }) => Object.assign(db.participants.find((p) => p.id === where.id), data),
+      findFirst: async ({ where, include }) => {
+        const participant = db.participants.find((p) => matches(p, where));
+        if (!participant) return null;
+        return include?._count
+          ? { ...participant, _count: { payments: db.payments.filter((p) => p.payerId === participant.id).length } }
+          : { ...participant };
+      },
+      updateMany: async ({ where, data }) => {
+        db.participants.filter((p) => matches(p, where)).forEach((p) => Object.assign(p, data));
+      },
+      delete: async ({ where }) => {
+        // DB の制約（支払いが残っている参加者は消せない）を真似する
+        if (db.payments.some((p) => p.payerId === where.id)) {
+          throw Object.assign(new Error("Foreign key constraint violated"), { code: "P2003" });
+        }
+        db.participants = db.participants.filter((p) => p.id !== where.id);
+      },
+    },
+    payment: {
+      findUnique: async ({ where }) => db.payments.find((p) => p.id === where.id) ?? null,
+      count: async ({ where }) => db.payments.filter((p) => matches(p, where)).length,
+      create: async ({ data }) => db.payments.push({ ...data }),
+      createMany: async ({ data }) => {
+        data.forEach((row, index) => db.payments.push({ id: `new-${index}`, ...row }));
+      },
+      updateMany: async ({ where, data }) => {
+        db.payments.filter((p) => matches(p, where)).forEach((p) => Object.assign(p, data));
+      },
+      deleteMany: async ({ where }) => {
+        db.payments = db.payments.filter((p) => !matches(p, where));
+      },
+    },
+    availableDay: {
+      deleteMany: async ({ where } = {}) => {
+        if (!where) {
+          db.availableDays = [];
+          return;
+        }
+        const projectId = where.participant?.projectId;
+        const memberIds = projectId
+          ? new Set(db.participants.filter((p) => p.projectId === projectId).map((p) => p.id))
+          : null;
+        db.availableDays = db.availableDays.filter((row) => {
+          if (memberIds && !memberIds.has(row.participantId)) return true;
+          if (Array.isArray(where.OR)) {
+            const outOfRange = where.OR.some(
+              (cond) => (cond.date?.lt && row.date < cond.date.lt) || (cond.date?.gt && row.date > cond.date.gt)
+            );
+            return !outOfRange;
+          }
+          return false;
+        });
+      },
+    },
+    $transaction: async (run) => run(prisma),
   };
+  return { prisma };
 });
 
 const {
@@ -115,6 +137,7 @@ beforeEach(() => {
     { id: "pOther", name: "よそ", projectId: "other", userId: "outsider", isOwner: true },
   ].map((participant) => ({ isOwner: false, retired: false, ...participant }));
   db.payments = [{ id: "pay1", payerId: "pMember", memo: "宿", amount: 9000, projectId: "trip" }];
+  db.availableDays = [];
   loginAs("member");
 });
 
@@ -211,6 +234,21 @@ describe("ゲスト（復帰用コードの Cookie）", () => {
     guestCookies.set(guestCookieName("trip"), "K7QM3-XRP4N");
     await editProject("trip", form([["title", "宮古島旅行"]]));
     expect(db.projects[0].title).toBe("宮古島旅行");
+  });
+
+  it("退会済みの参加者は、Cookie やユーザー紐付けがあっても操作できない", async () => {
+    db.participants.push({
+      id: "pRetiredGuest",
+      name: "退会者",
+      projectId: "trip",
+      userId: null,
+      isOwner: false,
+      retired: true,
+      guestCodeHash: hashGuestCode("AAAAA-BBBBB".replace("-", "")),
+    });
+    guestCookies.set(guestCookieName("trip"), "AAAAABBBBB");
+    expect((await addPayment("trip", form([["payerId", "pMember"], ["amount", "500"]]))).error).toBe("ログインし直してください");
+    expect(db.payments).toHaveLength(1);
   });
 });
 
@@ -314,6 +352,27 @@ describe("日程調整との関係", () => {
     expect(db.participants.find((p) => p.id === "pMember").availabilitySubmitted).toBe(true);
   });
 
+  it("編集で期間を狭めると、期間外になった行ける日を削除する", async () => {
+    db.availableDays = [
+      { id: "d1", participantId: "pMember", date: "2026-11-05" },
+      { id: "d2", participantId: "pMember", date: "2026-11-15" },
+      { id: "d3", participantId: "pMember", date: "2026-11-25" },
+    ];
+    await editProject(
+      "trip",
+      form([["title", "沖縄旅行"], ["dateMode", "undecided"], ["days", "3"], ["rangeStart", "2026-11-10"], ["rangeEnd", "2026-11-20"]])
+    );
+    expect(db.availableDays.map((d) => d.date)).toEqual(["2026-11-15"]);
+  });
+
+  it("編集で固定日程に切り替えると、以前の日程調整の期間を消す", async () => {
+    await editProject(
+      "trip",
+      form([["title", "沖縄旅行"], ["dateMode", "fixed"], ["startDate", "2026-12-01"], ["endDate", "2026-12-20"]])
+    );
+    expect(db.projects[0]).toMatchObject({ startDate: "2026-12-01", endDate: "2026-12-20", days: null, rangeStart: null, rangeEnd: null, tentativeStart: null });
+  });
+
   it("まだ答えていない人を外すと、残りの全員が ○ なので日程が確定する", async () => {
     expect(await removeParticipant("trip", "pQuiet")).toEqual({ ok: true });
     expect(db.projects[0]).toMatchObject({ startDate: "2026-11-14", endDate: "2026-11-16", tentativeStart: null });
@@ -391,6 +450,23 @@ describe("makeOrganizer・stepDownOrganizer（幹事を複数にする）", () =
     await makeOrganizer("trip", "pMember");
     expect(await stepDownOrganizer("trip")).toEqual({ ok: true });
     expect(db.participants.find((p) => p.id === "pOwner").isOwner).toBe(false);
+  });
+
+  it("幹事をやめる直前に他の幹事が辞めても、幹事0人にはしない", async () => {
+    loginAs("owner");
+    await makeOrganizer("trip", "pMember");
+    const { prisma } = await import("@/lib/prisma");
+    const originalTx = prisma.$transaction;
+    prisma.$transaction = async (run) => {
+      db.participants.find((p) => p.id === "pMember").isOwner = false;
+      return originalTx(run);
+    };
+    try {
+      expect((await stepDownOrganizer("trip")).error).toContain("ほかに幹事がいない");
+      expect(db.participants.find((p) => p.id === "pOwner").isOwner).toBe(true);
+    } finally {
+      prisma.$transaction = originalTx;
+    }
   });
 });
 

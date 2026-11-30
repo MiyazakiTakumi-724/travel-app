@@ -69,12 +69,14 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
   const [isOpen, setIsOpen] = useState(false);
   const [editingPayment, setEditingPayment] = useState(null);
   const [isEditingProject, setIsEditingProject] = useState(false);
+  const [editProjectError, setEditProjectError] = useState("");
   // PCのヘッダーの「メンバーを招待」で開くシート
   const [isInviting, setIsInviting] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const [busyCount, setBusyCount] = useState(0);
   const [confirmDialog, confirm] = useConfirm();
-  // 保存中に読み直すと楽観的更新の表示が揺れるので、その間は止める
-  useAutoRefresh({ paused: isPending });
+  // 保存中に読み直すと楽観的更新の表示が揺れるので、子コンポーネントの操作中も含めて止める
+  useAutoRefresh({ paused: isPending || busyCount > 0 });
   // 直前に削除した支払い。「元に戻す」を出している間だけ持つ
   const [deletedPayment, setDeletedPayment] = useState(null);
 
@@ -104,9 +106,18 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
     return () => clearTimeout(timer);
   }, [saveError]);
 
+  const track = async (fn) => {
+    setBusyCount((count) => count + 1);
+    try {
+      return await fn();
+    } finally {
+      setBusyCount((count) => Math.max(0, count - 1));
+    }
+  };
+
   // Server Action を呼び、失敗したらメッセージを出す。成功したかどうかを返す
   const save = async (action) => {
-    const result = await runServerAction(action);
+    const result = await track(() => runServerAction(action));
     if (result.error) setSaveError(result.error);
     return !result.error;
   };
@@ -173,10 +184,21 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
     });
   };
 
+  const closeEditProject = () => {
+    setIsEditingProject(false);
+    setEditProjectError("");
+  };
+
   const handleEditProject = (formData) => {
+    setEditProjectError("");
     startTransition(async () => {
-      // 失敗したときは入力した内容が消えないよう、シートを開いたままにする
-      if (await save(() => editProject(project.id, formData))) setIsEditingProject(false);
+      // 失敗したときは入力した内容が消えないよう、シートを開いたままメッセージを出す
+      const result = await track(() => runServerAction(() => editProject(project.id, formData)));
+      if (result.error) {
+        setEditProjectError(result.error);
+        return;
+      }
+      setIsEditingProject(false);
     });
   };
 
@@ -228,7 +250,10 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
         {isOwner && (
           <div className="flex">
             <button
-              onClick={() => setIsEditingProject(true)}
+              onClick={() => {
+                setEditProjectError("");
+                setIsEditingProject(true);
+              }}
               disabled={isPending}
               className={`${textButtonClass} hover:text-primary`}>
               編集
@@ -401,6 +426,7 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
             isOwner={isOwner}
             isGuest={isGuest}
             claimResult={claimResult}
+            track={track}
           />
         </div>
       </main>
@@ -514,12 +540,22 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
       )}
 
       {isEditingProject && (
-        <Modal title="プロジェクトを編集" onClose={() => setIsEditingProject(false)}>
-          <form action={handleEditProject} className="flex flex-col gap-5">
+        <Modal title="プロジェクトを編集" onClose={closeEditProject}>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              handleEditProject(new FormData(event.currentTarget));
+            }}
+            className="flex flex-col gap-5">
             <ProjectFormFields project={project} />
+            {editProjectError && (
+              <p role="alert" className="rounded-lg bg-[#FCECE8] px-4 py-3 text-sm font-bold text-pay">
+                {editProjectError}
+              </p>
+            )}
             <ModalActions
               submitLabel="更新する"
-              onCancel={() => setIsEditingProject(false)}
+              onCancel={closeEditProject}
               disabled={isPending}
             />
           </form>

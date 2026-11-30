@@ -132,7 +132,7 @@ export default function ScheduleSection({ project, currentParticipantId, isOwner
           </div>
           <div className="ticket-bottom flex items-center justify-between gap-3 px-6.5 pt-4 pb-5 text-sm text-ink-sub">
             <span className="font-bold text-ink">{formatDays(decidedDays)}</span>
-            {isOwner && project.rangeStart && (
+            {isOwner && project.days && project.rangeStart && project.rangeEnd && (
               <button onClick={reopen} className={`${textButtonClass} -mr-2.5 hover:text-pay`}>
                 日程を決め直す
               </button>

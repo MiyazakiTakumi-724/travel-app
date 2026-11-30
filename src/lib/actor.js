@@ -11,12 +11,12 @@ export async function getActor(projectId) {
   const session = await auth();
   if (session?.user?.id) {
     const participant = await prisma.participant.findFirst({ where: { projectId, userId: session.user.id } });
-    if (participant) return { participant, session, isGuest: false };
+    if (participant && !participant.retired) return { participant, session, isGuest: false };
   }
 
   const code = normalizeGuestCode((await cookies()).get(guestCookieName(projectId))?.value);
   const participant = await findParticipantByGuestCode(code);
-  if (participant?.projectId === projectId) return { participant, session, isGuest: true };
+  if (participant?.projectId === projectId && !participant.retired) return { participant, session, isGuest: true };
 
   return { participant: null, session, isGuest: false };
 }

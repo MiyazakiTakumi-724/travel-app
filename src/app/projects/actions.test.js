@@ -27,6 +27,13 @@ vi.mock("@/lib/prisma", () => {
         const project = db.projects.find((p) => p.id === where.id);
         return project ? { ...project, participants: byProject(project.id) } : null;
       },
+      create: async ({ data }) => {
+        const { participants, ...fields } = data;
+        const project = { id: `proj-${db.projects.length + 1}`, ...fields };
+        db.projects.push(project);
+        for (const p of participants.create) db.participants.push({ id: `part-${db.participants.length + 1}`, ...p });
+        return project;
+      },
       update: async ({ where, data }) => Object.assign(db.projects.find((p) => p.id === where.id), data),
       // プロジェクトを消すと、参加者と支払いも一緒に消える（DB の onDelete: Cascade と同じ）
       delete: async ({ where }) => {
@@ -46,10 +53,14 @@ vi.mock("@/lib/prisma", () => {
           })),
       update: async ({ where, data }) => Object.assign(db.participants.find((p) => p.id === where.id), data),
       delete: async ({ where }) => {
+        if (db.payments.some((p) => p.payerId === where.id)) {
+          throw Object.assign(new Error("Foreign key constraint violated"), { code: "P2003" });
+        }
         db.participants = db.participants.filter((p) => p.id !== where.id);
       },
     },
     user: {
+      update: async ({ where, data }) => Object.assign(db.users.find((u) => u.id === where.id), data),
       delete: async ({ where }) => {
         db.users = db.users.filter((u) => u.id !== where.id);
       },
@@ -59,7 +70,7 @@ vi.mock("@/lib/prisma", () => {
   return { prisma };
 });
 
-const { deleteAccount } = await import("./actions");
+const { createProject, deleteAccount, setNickname } = await import("./actions");
 
 const member = (id, projectId, fields = {}) => ({
   id,
@@ -138,5 +149,55 @@ describe("deleteAccount（アカウントの削除）", () => {
     session.current = null;
     expect(await deleteAccount()).toEqual({ error: "ログインし直してください" });
     expect(db.users).toHaveLength(2);
+  });
+
+  it("削除の直前に支払いが追加されても、トランザクション内で再確認して退会済みとして残す", async () => {
+    const { prisma } = await import("@/lib/prisma");
+    const originalTx = prisma.$transaction;
+    prisma.$transaction = async (run) => {
+      db.payments.push({ id: "late", payerId: "c2", amount: 500, projectId: "camp" });
+      return originalTx(run);
+    };
+    try {
+      await deleteAndFollow();
+      expect(db.participants.find((p) => p.id === "c2")).toMatchObject({ userId: null, retired: true });
+    } finally {
+      prisma.$transaction = originalTx;
+    }
+  });
+});
+
+const form = (values) => {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(values)) data.append(key, value);
+  return data;
+};
+
+describe("setNickname", () => {
+  it("空白のみ・長すぎる・未ログインはエラーを返す", async () => {
+    expect((await setNickname(form({ nickname: "   " }))).error).toBe("ニックネームを入力してください");
+    expect((await setNickname(form({ nickname: "あ".repeat(11) }))).error).toContain("10文字以内");
+    session.current = null;
+    expect((await setNickname(form({ nickname: "たろう" }))).error).toBe("ログインし直してください");
+  });
+
+  it("正しいニックネームを保存して ok を返す", async () => {
+    expect(await setNickname(form({ nickname: " たろう " }))).toEqual({ ok: true });
+    expect(db.users.find((u) => u.id === "u1").nickname).toBe("たろう");
+  });
+});
+
+describe("createProject", () => {
+  it("ニックネーム未設定のユーザーはプロジェクトを作れずエラーを返す", async () => {
+    session.current = { user: { id: "u1", nickname: null } };
+    expect((await createProject(form({ title: "北海道旅行" }))).error).toBe("ニックネームを設定してください");
+    expect(db.projects).toHaveLength(3);
+  });
+
+  it("ニックネームがあればプロジェクトを作って id を返す", async () => {
+    session.current = { user: { id: "u1", nickname: "たろう" } };
+    const result = await createProject(form({ title: "北海道旅行" }));
+    expect(result).toMatchObject({ ok: true });
+    expect(db.projects.find((p) => p.id === result.id)).toMatchObject({ title: "北海道旅行" });
   });
 });

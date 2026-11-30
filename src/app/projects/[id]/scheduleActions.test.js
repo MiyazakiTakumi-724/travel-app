@@ -36,22 +36,22 @@ vi.mock("@/lib/prisma", () => {
     },
     createMany: async ({ data }) => data.forEach((row) => db[name].push({ id: `${name}-${++seq}`, ...row })),
   });
-  return {
-    prisma: {
-      project: {
-        ...table("projects"),
-        findUnique: async ({ where, include }) => {
-          const project = db.projects.find((p) => p.id === where.id);
-          if (!project) return null;
-          return include?.participants
-            ? { ...project, participants: db.participants.filter((p) => p.projectId === project.id) }
-            : { ...project };
-        },
+  const prisma = {
+    project: {
+      ...table("projects"),
+      findUnique: async ({ where, include }) => {
+        const project = db.projects.find((p) => p.id === where.id);
+        if (!project) return null;
+        return include?.participants
+          ? { ...project, participants: db.participants.filter((p) => p.projectId === project.id) }
+          : { ...project };
       },
-      participant: table("participants"),
-      availableDay: table("availableDays"),
     },
+    participant: table("participants"),
+    availableDay: table("availableDays"),
+    $transaction: async (run) => run(prisma),
   };
+  return { prisma };
 });
 
 const {
@@ -146,11 +146,33 @@ describe("2. 幹事が仮決定する", () => {
     expect((await proposeSchedule("trip", "2026-11-14")).error).toBe("この操作ができるのは幹事だけです");
   });
 
-  it("仮決定したあとは、行ける日の提出を取り消せない", async () => {
+  it("仮決定や確定のあとは、行ける日の提出を取り消せない", async () => {
     submitAll();
     await proposeSchedule("trip", "2026-11-14");
     loginAs("member");
     expect((await unsubmitAvailability("trip")).error).toContain("仮決定");
+
+    await answerTentative("trip", "yes");
+    loginAs("third");
+    await answerTentative("trip", "yes");
+    loginAs("member");
+    expect((await unsubmitAvailability("trip")).error).toContain("日程が決まった");
+  });
+
+  it("仮決定の直前にメンバーが提出を取り消したら、トランザクション内で止める", async () => {
+    submitAll();
+    const { prisma } = await import("@/lib/prisma");
+    const originalTx = prisma.$transaction;
+    prisma.$transaction = async (run) => {
+      person("pMember").availabilitySubmitted = false;
+      return originalTx(run);
+    };
+    try {
+      expect((await proposeSchedule("trip", "2026-11-14")).error).toBe("まだ行ける日を提出していないメンバーがいます");
+      expect(trip().tentativeStart).toBeNull();
+    } finally {
+      prisma.$transaction = originalTx;
+    }
   });
 });
 

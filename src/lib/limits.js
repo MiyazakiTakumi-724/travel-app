@@ -17,3 +17,11 @@ export function isValidAmount(amount) {
 export function isWithinLength(text, max) {
   return [...(text ?? "")].length <= max;
 }
+
+// ニックネームを前後の空白を除いてチェックし、{ value } または { error } を返す
+export function parseNickname(raw) {
+  const value = raw?.toString().trim() ?? "";
+  if (!value) return { error: "ニックネームを入力してください" };
+  if (!isWithinLength(value, LIMITS.nickname)) return { error: `ニックネームは${LIMITS.nickname}文字以内で入力してください` };
+  return { value };
+}

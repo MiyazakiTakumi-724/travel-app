@@ -41,7 +41,7 @@ function SheetButton({ danger, children, ...props }) {
 
 // メンバーの画面。スマホは「メンバー」タブ、PCは「支払い」の右の列に出す。
 // 幹事は、メンバーをタップすると「幹事にする」「コードを発行し直す」「メンバーから外す」を選べる
-export default function MembersPanel({ project, displayNames, payments, currentParticipantId, isOwner, isGuest, claimResult, className = "" }) {
+export default function MembersPanel({ project, displayNames, payments, currentParticipantId, isOwner, isGuest, claimResult, track, className = "" }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [confirmDialog, confirm] = useConfirm();
@@ -68,7 +68,8 @@ export default function MembersPanel({ project, displayNames, payments, currentP
     setError("");
     setNotice("");
     startTransition(async () => {
-      const result = await runServerAction(action);
+      const exec = () => runServerAction(action);
+      const result = await (track ? track(exec) : exec());
       if (result.error) setError(result.error);
       else onDone?.(result);
     });
@@ -187,7 +188,9 @@ export default function MembersPanel({ project, displayNames, payments, currentP
                 className={`grid size-9 shrink-0 place-items-center rounded-full font-bold ${
                   isMe ? "bg-primary text-white" : participant.retired ? "bg-line-soft/60 text-ink-faint" : "bg-sky-ground text-primary"
                 }`}>
-                {participant.name.slice(0, 1)}
+                {
+                  [...participant.name][0] ?? ""
+                }
               </span>
               {/* 名前と印。幅が足りないときは印を名前の下に回し、名前が「あ…」のように切れないようにする */}
               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">

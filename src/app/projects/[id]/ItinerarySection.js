@@ -47,9 +47,9 @@ function ItemForm({ initial, submitLabel, onSubmit, onCancel, onDelete }) {
         if (text.trim()) onSubmit({ time, text: text.trim() });
       }}
       className="flex flex-col gap-2.5 rounded-lg bg-sky-ground/60 p-3">
-      <div className="flex gap-2">
-        {/* 入力欄の共通スタイルは幅いっぱいなので、外側で幅を決める */}
-        <div className="relative w-32 shrink-0">
+      <div className="flex flex-wrap items-center gap-2">
+        {/* 時刻入力の時計アイコンと重ならないよう、消すボタンは入力欄の右横に並べる */}
+        <div className="flex shrink-0 items-center gap-1">
           <input
             ref={timeRef}
             type="time"
@@ -59,14 +59,14 @@ function ItemForm({ initial, submitLabel, onSubmit, onCancel, onDelete }) {
               setTime(e.target.value);
               setTimeError("");
             }}
-            className={`${textFieldClass} pr-8 pl-2.5 text-sm`}
+            className={`${textFieldClass} w-30 px-2.5 text-sm`}
           />
           {/* 時刻をやめるときに、時と分をまとめて消す */}
           <button
             type="button"
             onClick={clearTime}
             aria-label="時刻を消す"
-            className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-full text-ink-faint transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-primary">
+            className="grid size-9 shrink-0 place-items-center rounded-lg text-ink-faint transition-colors hover:bg-paper hover:text-ink focus-visible:outline-2 focus-visible:outline-primary">
             ×
           </button>
         </div>
@@ -79,7 +79,7 @@ function ItemForm({ initial, submitLabel, onSubmit, onCancel, onDelete }) {
           required
           autoFocus
           placeholder="例：9時に駅で集合"
-          className={`${textFieldClass} min-w-0 flex-1 text-sm`}
+          className={`${textFieldClass} min-w-40 flex-1 text-sm`}
         />
       </div>
       {timeError && (

@@ -23,7 +23,7 @@ export function parseProjectForm(formData) {
     const rangeEnd = text("rangeEnd");
     if (!isValidDate(rangeStart) || !isValidDate(rangeEnd)) return { error: "日程を聞く期間を入力してください" };
     const span = daysBetween(rangeStart, rangeEnd) + 1;
-    if (span < 1) return { error: "期間の終わりは始まりより後にしてください" };
+    if (span < 1) return { error: "期間の終わりは始まり以降にしてください" };
     if (span > MAX_RANGE_DAYS) return { error: `期間は${MAX_RANGE_DAYS}日以内にしてください` };
     if (span < days) return { error: "期間が旅行の日数より短くなっています" };
 
@@ -36,7 +36,7 @@ export function parseProjectForm(formData) {
     return { error: "日付を確認してください" };
   }
   if (startDate && endDate && daysBetween(startDate, endDate) < 0) {
-    return { error: "終了日は開始日より後にしてください" };
+    return { error: "終了日は開始日以降にしてください" };
   }
   if (startDate && endDate && daysBetween(startDate, endDate) + 1 > MAX_TRIP_DAYS) {
     return { error: `旅行の期間は${MAX_TRIP_DAYS}日以内にしてください` };

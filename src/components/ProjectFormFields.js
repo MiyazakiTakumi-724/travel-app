@@ -10,8 +10,8 @@ const DATE_MODES = [
   { id: "fixed", label: "決まっている" },
 ];
 
-// 端末の日付（日本時間など）で「今日」を "YYYY-MM-DD" にする
-const today = () => new Date().toLocaleDateString("sv-SE");
+// 日本時間で「今日」を "YYYY-MM-DD" にする（サーバーとブラウザの日付の食い違いを防ぐ）
+const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" });
 
 // 新規作成・編集で共通のプロジェクト入力欄（name属性はServer Actionと対応）
 export default function ProjectFormFields({ project }) {

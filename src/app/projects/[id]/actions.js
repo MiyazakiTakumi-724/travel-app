@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { isValidAmount, isWithinLength, LIMITS } from "@/lib/limits";
 
-import { filterParticipantIds, INVALID_INPUT, OWNER_ONLY } from "@/lib/access";
+import { filterParticipantIds, INVALID_INPUT, NOT_MEMBER, OWNER_ONLY } from "@/lib/access";
 import { requireOwner, requireParticipant } from "@/lib/actor";
 import { parseProjectForm } from "@/lib/projectInput";
 import { confirmIfAllAgreed, resetAnswers } from "@/lib/scheduleServer";
@@ -22,19 +22,41 @@ export async function editProject(projectId, formData) {
   const { data, error } = parseProjectForm(formData);
   if (error) return { error };
 
-  // 日程調整の条件が変わったら、仮決定と ○× をやり直す。期間が変わったら、行ける日の提出もやり直す
-  const before = await prisma.project.findUnique({ where: { id: projectId } });
-  const rangeChanged =
-    data.rangeStart !== undefined && (data.rangeStart !== before.rangeStart || data.rangeEnd !== before.rangeEnd);
-  if (rangeChanged || data.days !== before.days || data.startDate) {
-    data.tentativeStart = null;
-    await resetAnswers(projectId);
-  }
-  if (rangeChanged) {
-    await prisma.participant.updateMany({ where: { projectId }, data: { availabilitySubmitted: false } });
-  }
+  const txResult = await prisma.$transaction(async (tx) => {
+    // 日程調整の条件が変わったら、仮決定と ○× をやり直す。期間が変わったら、行ける日の提出もやり直す
+    const before = await tx.project.findUnique({ where: { id: projectId } });
+    if (!before) return NOT_MEMBER;
 
-  await prisma.project.update({ where: { id: projectId }, data });
+    const isFixedMode = data.rangeStart === undefined;
+    if (isFixedMode && (before.rangeStart || before.rangeEnd)) {
+      data.rangeStart = null;
+      data.rangeEnd = null;
+      data.tentativeStart = null;
+      await resetAnswers(projectId, tx);
+      await tx.participant.updateMany({ where: { projectId }, data: { availabilitySubmitted: false } });
+      await tx.availableDay.deleteMany({ where: { participant: { projectId } } });
+    } else {
+      const rangeChanged =
+        data.rangeStart !== undefined && (data.rangeStart !== before.rangeStart || data.rangeEnd !== before.rangeEnd);
+      if (rangeChanged || data.days !== before.days || data.startDate) {
+        data.tentativeStart = null;
+        await resetAnswers(projectId, tx);
+      }
+      if (rangeChanged) {
+        await tx.participant.updateMany({ where: { projectId }, data: { availabilitySubmitted: false } });
+        await tx.availableDay.deleteMany({
+          where: {
+            participant: { projectId },
+            OR: [{ date: { lt: data.rangeStart } }, { date: { gt: data.rangeEnd } }],
+          },
+        });
+      }
+    }
+
+    await tx.project.update({ where: { id: projectId }, data });
+    return { ok: true };
+  });
+  if (txResult.error) return txResult;
 
   revalidatePath(`/projects/${projectId}`);
   revalidatePath("/projects");
@@ -47,24 +69,30 @@ export async function removeParticipant(projectId, participantId) {
   if (actorError === OWNER_ONLY) return { error: "メンバーを外せるのは幹事だけです" };
   if (actorError) return actorError;
 
-  const participant = await prisma.participant.findFirst({
-    where: { id: participantId, projectId },
-    include: { _count: { select: { payments: true } } },
-  });
-  if (!participant) return { error: "メンバーが見つかりません" };
-  if (participant.isOwner) return { error: "幹事は外せません。本人が「幹事をやめる」を押すと外せるようになります" };
-  if (participant._count.payments > 0) {
-    return { error: `${participant.name}さんの支払い記録があるため外せません。先に支払いを編集するか削除してください` };
-  }
-
+  let targetName = "";
   try {
-    await prisma.participant.delete({ where: { id: participant.id } });
-    // 外した人以外が全員 ○ なら、仮決定の日程をそのまま確定する
-    await confirmIfAllAgreed(projectId);
+    const txResult = await prisma.$transaction(async (tx) => {
+      const participant = await tx.participant.findFirst({
+        where: { id: participantId, projectId },
+        include: { _count: { select: { payments: true } } },
+      });
+      if (!participant) return { error: "メンバーが見つかりません" };
+      targetName = participant.name;
+      if (participant.isOwner) return { error: "幹事は外せません。本人が「幹事をやめる」を押すと外せるようになります" };
+      if (participant._count.payments > 0) {
+        return { error: `${participant.name}さんの支払い記録があるため外せません。先に支払いを編集するか削除してください` };
+      }
+
+      await tx.participant.delete({ where: { id: participant.id } });
+      // 外した人以外が全員 ○ なら、仮決定の日程をそのまま確定する
+      await confirmIfAllAgreed(projectId, tx);
+      return { ok: true };
+    });
+    if (txResult.error) return txResult;
   } catch (error) {
     // 確認のあとに支払いが記録された場合は、DBの制約で削除が止まる
     if (error?.code === "P2003") {
-      return { error: `${participant.name}さんの支払い記録があるため外せません` };
+      return { error: `${targetName}さんの支払い記録があるため外せません` };
     }
     throw error;
   }
@@ -93,14 +121,19 @@ export async function stepDownOrganizer(projectId) {
   const { participant: me, error: actorError } = await requireOwner(projectId);
   if (actorError) return actorError;
 
-  const otherOrganizers = await prisma.participant.count({
-    where: { projectId, isOwner: true, retired: false, id: { not: me.id } },
-  });
-  if (otherOrganizers === 0) {
-    return { error: "ほかに幹事がいないため、やめられません。先にほかのメンバーを幹事にしてください" };
-  }
+  const txResult = await prisma.$transaction(async (tx) => {
+    const otherOrganizers = await tx.participant.count({
+      where: { projectId, isOwner: true, retired: false, id: { not: me.id } },
+    });
+    if (otherOrganizers === 0) {
+      return { error: "ほかに幹事がいないため、やめられません。先にほかのメンバーを幹事にしてください" };
+    }
 
-  await prisma.participant.update({ where: { id: me.id }, data: { isOwner: false } });
+    await tx.participant.update({ where: { id: me.id }, data: { isOwner: false } });
+    return { ok: true };
+  });
+  if (txResult.error) return txResult;
+
   revalidatePath(`/projects/${projectId}`);
   return { ok: true };
 }
@@ -111,25 +144,31 @@ export async function leaveProject(projectId) {
   if (actorError) return actorError;
 
   const paymentError = { error: "あなたの支払い記録があるため抜けられません。先に支払いを編集するか削除してください" };
-  if ((await prisma.payment.count({ where: { payerId: me.id } })) > 0) return paymentError;
-
-  const others = (await prisma.participant.findMany({ where: { projectId, retired: false } })).filter((p) => p.id !== me.id);
-  if (others.length === 0) {
-    return { error: "メンバーがあなただけなので抜けられません。使わなければ、プロジェクトを削除してください" };
-  }
-  if (me.isOwner && !others.some((p) => p.isOwner)) {
-    return { error: "ほかに幹事がいないため抜けられません。先にほかのメンバーを幹事にしてください" };
-  }
-
   try {
-    await prisma.participant.delete({ where: { id: me.id } });
+    const txResult = await prisma.$transaction(async (tx) => {
+      if ((await tx.payment.count({ where: { payerId: me.id } })) > 0) return paymentError;
+
+      const others = (await tx.participant.findMany({ where: { projectId, retired: false } })).filter((p) => p.id !== me.id);
+      if (others.length === 0) {
+        return { error: "メンバーがあなただけなので抜けられません。使わなければ、プロジェクトを削除してください" };
+      }
+      const currentMe = await tx.participant.findUnique({ where: { id: me.id } });
+      if (currentMe?.isOwner && !others.some((p) => p.isOwner)) {
+        return { error: "ほかに幹事がいないため抜けられません。先にほかのメンバーを幹事にしてください" };
+      }
+
+      await tx.participant.delete({ where: { id: me.id } });
+      // 抜けた人以外が全員 ○ なら、仮決定の日程をそのまま確定する
+      await confirmIfAllAgreed(projectId, tx);
+      return { ok: true };
+    });
+    if (txResult.error) return txResult;
   } catch (error) {
     // 確認のあとに支払いが記録された場合は、DBの制約で削除が止まる
     if (error?.code === "P2003") return paymentError;
     throw error;
   }
-  // 抜けた人以外が全員 ○ なら、仮決定の日程をそのまま確定する
-  await confirmIfAllAgreed(projectId);
+
   if (isGuest) await clearGuestCookie(projectId);
 
   revalidatePath(`/projects/${projectId}`);

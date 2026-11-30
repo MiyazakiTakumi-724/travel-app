@@ -16,14 +16,21 @@ const RATE_LIMITS = {
   "guest-code": { windowMs: 15 * 60 * 1000, max: 10 },
   // ゲストでのプロジェクト作成：1時間に10件まで
   "guest-create": { windowMs: 60 * 60 * 1000, max: 10 },
+  // ゲストとしての招待参加：1時間に20回まで
+  "guest-join": { windowMs: 60 * 60 * 1000, max: 20 },
 };
 // 記録はいちばん長い制限の時間だけ残し、それより古いものは消す
 const KEEP_RECORDS_MS = Math.max(...Object.values(RATE_LIMITS).map((limit) => limit.windowMs));
 
 // IPアドレスはそのまま保存せず、サーバーの鍵を使ったハッシュにして回数を数える
 async function rateLimitKey(kind) {
-  const forwarded = (await headers()).get("x-forwarded-for") ?? "";
-  const ip = forwarded.split(",")[0].trim() || "unknown";
+  const h = await headers();
+  const forwarded = h.get("x-forwarded-for") ?? "";
+  const ip =
+    h.get("x-vercel-forwarded-for")?.trim() ||
+    h.get("x-real-ip")?.trim() ||
+    forwarded.split(",")[0].trim() ||
+    "unknown";
   return keyedHash("rate-limit", `${kind}:${ip}`);
 }
 
@@ -41,22 +48,27 @@ export async function recordRateLimit(kind) {
   await prisma.guestCodeAttempt.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - KEEP_RECORDS_MS) } } });
 }
 
-// 参加者に新しい復帰用コードを発行し、ハッシュを保存してコードを返す（前のコードは使えなくなる）
-export async function issueGuestCode(participantId) {
-  // 50ビットあるので重なることはまずないが、重なったら作り直す
+// 50ビットの復帰用コードを作って処理を実行する。万が一ハッシュが衝突したら作り直す
+export async function withUniqueGuestCode(run) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateGuestCode();
+    const guestCodeHash = hashGuestCode(normalizeGuestCode(code));
     try {
-      await prisma.participant.update({
-        where: { id: participantId },
-        data: { guestCodeHash: hashGuestCode(normalizeGuestCode(code)) },
-      });
-      return code;
+      const result = await run(guestCodeHash);
+      return { code, result };
     } catch (error) {
       if (error?.code !== "P2002") throw error;
     }
   }
   throw new Error("復帰用コードを発行できませんでした");
+}
+
+// 参加者に新しい復帰用コードを発行し、ハッシュを保存してコードを返す（前のコードは使えなくなる）
+export async function issueGuestCode(participantId) {
+  const { code } = await withUniqueGuestCode((guestCodeHash) =>
+    prisma.participant.update({ where: { id: participantId }, data: { guestCodeHash } })
+  );
+  return code;
 }
 
 // 復帰用コード（そろえた形）から参加者を探す。
@@ -65,10 +77,10 @@ export async function findParticipantByGuestCode(normalized) {
   if (!normalized) return null;
   const hash = hashGuestCode(normalized);
   const participant = await prisma.participant.findUnique({ where: { guestCodeHash: hash } });
-  if (participant) return participant;
+  if (participant) return participant.retired ? null : participant;
 
   const legacy = await prisma.participant.findUnique({ where: { guestCodeHash: legacyHashGuestCode(normalized) } });
-  if (!legacy) return null;
+  if (!legacy || legacy.retired) return null;
   return prisma.participant.update({ where: { id: legacy.id }, data: { guestCodeHash: hash } });
 }
 
@@ -90,25 +102,53 @@ export async function clearAllGuestCookies() {
 }
 
 // このブラウザでゲストとして参加しているプロジェクト（トップページなどから開けるようにする）。
-// Cookie に入っている復帰用コードを1つずつ確かめ、使えるものだけを返す（新しく作った順）
+// Cookie に入っている復帰用コードをまとめて確かめ、使えるものだけを返す（新しく作った順）
 export async function listBrowserGuestProjects({ exceptProjectIds = [] } = {}) {
   const prefix = guestCookieName("");
-  const found = [];
+  const candidates = [];
   for (const cookie of (await cookies()).getAll()) {
-    if (!cookie.name.startsWith(prefix) || found.length >= 20) continue;
+    if (!cookie.name.startsWith(prefix) || candidates.length >= 20) continue;
     const projectId = cookie.name.slice(prefix.length);
     if (exceptProjectIds.includes(projectId)) continue;
-    const participant = await findParticipantByGuestCode(normalizeGuestCode(cookie.value));
-    if (participant?.projectId === projectId) found.push(participant);
+    const code = normalizeGuestCode(cookie.value);
+    if (!code) continue;
+    candidates.push({ projectId, hash: hashGuestCode(code), legacyHash: legacyHashGuestCode(code) });
   }
-  if (found.length === 0) return [];
+  if (candidates.length === 0) return [];
+
+  const byProject = new Map();
+  const participants = await prisma.participant.findMany({
+    where: { guestCodeHash: { in: candidates.map((c) => c.hash) }, retired: false },
+    select: { id: true, projectId: true, name: true, guestCodeHash: true },
+  });
+  for (const p of participants) {
+    if (candidates.some((c) => c.projectId === p.projectId && c.hash === p.guestCodeHash)) {
+      byProject.set(p.projectId, p);
+    }
+  }
+
+  const unresolved = candidates.filter((c) => !byProject.has(c.projectId));
+  if (unresolved.length > 0) {
+    const legacies = await prisma.participant.findMany({
+      where: { guestCodeHash: { in: unresolved.map((c) => c.legacyHash) }, retired: false },
+      select: { id: true, projectId: true, name: true, guestCodeHash: true },
+    });
+    for (const p of legacies) {
+      const match = unresolved.find((c) => c.projectId === p.projectId && c.legacyHash === p.guestCodeHash);
+      if (!match) continue;
+      await prisma.participant.update({ where: { id: p.id }, data: { guestCodeHash: match.hash } });
+      byProject.set(p.projectId, p);
+    }
+  }
+
+  if (byProject.size === 0) return [];
 
   const projects = await prisma.project.findMany({
-    where: { id: { in: found.map((p) => p.projectId) } },
+    where: { id: { in: [...byProject.keys()] } },
     select: { id: true, title: true, destination: true, startDate: true, endDate: true, days: true, tentativeStart: true },
     orderBy: { createdAt: "desc" },
   });
-  return projects.map((project) => ({ ...project, nickname: found.find((p) => p.projectId === project.id).name }));
+  return projects.map((project) => ({ ...project, nickname: byProject.get(project.id).name }));
 }
 
 // 復帰用コードを確かめる。正しければプロジェクトのIDと、Cookie に入れる値を返す（Cookie はまだ保存しない）
@@ -138,16 +178,35 @@ export async function signInWithGuestCode(rawCode) {
 // 支払い・行ける日・回答などはそのままで、参加者に Google のユーザーを結びつけ、復帰用コードを消す。
 // 結果は "done"（引き継いだ）・"conflict"（そのアカウントで、すでに参加している）・"none"（ゲストではない）
 export async function claimGuestParticipant({ projectId, userId, code }) {
-  const guest = await findParticipantByGuestCode(normalizeGuestCode(code));
-  if (!guest || guest.projectId !== projectId || guest.userId) return "none";
+  const normalized = normalizeGuestCode(code);
+  if (!normalized) return "none";
+  const hash = hashGuestCode(normalized);
+  const legacyHash = legacyHashGuestCode(normalized);
 
-  // 同じ Google アカウントで、すでにこのプロジェクトに参加していたら、2人をひとつにはまとめられない
-  const already = await prisma.participant.findFirst({ where: { projectId, userId } });
-  if (already) return "conflict";
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const guest =
+        (await tx.participant.findUnique({ where: { guestCodeHash: hash } })) ??
+        (await tx.participant.findUnique({ where: { guestCodeHash: legacyHash } }));
+      if (!guest || guest.retired || guest.projectId !== projectId || guest.userId) return "none";
 
-  await prisma.participant.update({ where: { id: guest.id }, data: { userId, guestCodeHash: null } });
-  // まだニックネームを決めていなければ、ゲストのときのニックネームを使う
-  const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user?.nickname) await prisma.user.update({ where: { id: userId }, data: { nickname: guest.name } });
-  return "done";
+      // 同じ Google アカウントで、すでにこのプロジェクトに参加していたら、2人をひとつにはまとめられない
+      const already = await tx.participant.findFirst({ where: { projectId, userId } });
+      if (already) return "conflict";
+
+      const updated = await tx.participant.updateMany({
+        where: { id: guest.id, userId: null, retired: false },
+        data: { userId, guestCodeHash: null },
+      });
+      if (updated.count === 0) return "none";
+
+      // まだニックネームを決めていなければ、ゲストのときのニックネームを使う
+      const user = await tx.user.findUnique({ where: { id: userId } });
+      if (!user?.nickname) await tx.user.update({ where: { id: userId }, data: { nickname: guest.name } });
+      return "done";
+    });
+  } catch (error) {
+    if (error?.code === "P2002") return "conflict";
+    throw error;
+  }
 }

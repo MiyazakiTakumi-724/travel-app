@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getActor } from "@/lib/actor";
 import { formatGuestCode, guestCookieName, normalizeGuestCode } from "@/lib/guestCode";
@@ -21,6 +21,7 @@ export default async function GuestWelcomePage({ params, searchParams }) {
   if (!code) redirect(`/projects/${id}`);
 
   const project = await prisma.project.findUnique({ where: { id }, select: { title: true } });
+  if (!project) notFound();
   const { created, joined } = await searchParams;
   const heading = created ? "プロジェクトを作りました" : joined ? "ゲストとして参加しました" : "あなたの復帰用コード";
 

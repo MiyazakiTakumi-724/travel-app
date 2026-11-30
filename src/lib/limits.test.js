@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isValidAmount, isWithinLength, LIMITS } from "./limits";
+import { isValidAmount, isWithinLength, LIMITS, parseNickname } from "./limits";
 
 describe("isValidAmount", () => {
   it("1円〜1,000万円の整数を受け付ける", () => {
@@ -27,5 +27,13 @@ describe("isWithinLength", () => {
   it("空や未入力は0文字として扱う", () => {
     expect(isWithinLength("", 5)).toBe(true);
     expect(isWithinLength(undefined, 5)).toBe(true);
+  });
+});
+
+describe("parseNickname", () => {
+  it("前後の空白を除き、空・上限超えはエラーを返す", () => {
+    expect(parseNickname(" たろう ")).toEqual({ value: "たろう" });
+    expect(parseNickname("   ").error).toBe("ニックネームを入力してください");
+    expect(parseNickname("あ".repeat(11)).error).toContain("10文字以内");
   });
 });

@@ -29,13 +29,13 @@ describe("parseProjectForm", () => {
 
   it("期間がない・逆向き・3か月を超える・旅行の日数より短いときはエラー", () => {
     expect(parseProjectForm(form({ ...undecided, rangeStart: "" })).error).toBe("日程を聞く期間を入力してください");
-    expect(parseProjectForm(form({ ...undecided, rangeEnd: "2026-07-31" })).error).toContain("後に");
+    expect(parseProjectForm(form({ ...undecided, rangeEnd: "2026-07-31" })).error).toContain("以降");
     expect(parseProjectForm(form({ ...undecided, rangeEnd: "2026-11-30" })).error).toContain("92日以内");
     expect(parseProjectForm(form({ ...undecided, rangeEnd: "2026-08-02" })).error).toContain("旅行の日数より短く");
   });
 
   it("終了日が開始日より前・ありえない日付はエラー", () => {
-    expect(parseProjectForm(form({ title: "沖縄旅行", startDate: "2026-08-13", endDate: "2026-08-10" })).error).toContain("後に");
+    expect(parseProjectForm(form({ title: "沖縄旅行", startDate: "2026-08-13", endDate: "2026-08-10" })).error).toContain("以降");
     expect(parseProjectForm(form({ title: "沖縄旅行", startDate: "2026-02-30" })).error).toBe("日付を確認してください");
   });
 

@@ -28,32 +28,52 @@ vi.mock("@/lib/prisma", () => {
       cond && typeof cond === "object" && "gte" in cond ? row[key] >= cond.gte : cond && typeof cond === "object" && "lt" in cond ? row[key] < cond.lt : row[key] === cond
     );
   let seq = 0;
-  return {
-    prisma: {
-      project: {
-        findUnique: async ({ where }) => db.projects.find((p) => matches(p, where)) ?? null,
-        create: async ({ data }) => {
-          const { participants, ...fields } = data;
-          const project = { id: `project-${++seq}`, ...fields };
-          db.projects.push(project);
-          const created = participants.create.map((p) => {
-            const row = { id: `participant-${++seq}`, userId: null, guestCodeHash: null, projectId: project.id, ...p };
+  const prisma = {
+    project: {
+          findUnique: async ({ where }) => db.projects.find((p) => matches(p, where)) ?? null,
+          create: async ({ data }) => {
+            const { participants, ...fields } = data;
+            const project = { id: `project-${++seq}`, ...fields };
+            const created = participants.create.map((p) => {
+              if (p.guestCodeHash && db.participants.some((row) => row.guestCodeHash === p.guestCodeHash)) {
+                throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+              }
+              return { id: `participant-${++seq}`, userId: null, guestCodeHash: null, retired: false, projectId: project.id, ...p };
+            });
+            db.projects.push(project);
+            db.participants.push(...created);
+            return { ...project, participants: created };
+          },
+        },
+        participant: {
+          create: async ({ data }) => {
+            if (data.guestCodeHash && db.participants.some((row) => row.guestCodeHash === data.guestCodeHash)) {
+              throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+            }
+            const row = { id: `participant-${++seq}`, userId: null, guestCodeHash: null, retired: false, ...data };
             db.participants.push(row);
             return row;
-          });
-          return { ...project, participants: created };
+          },
+          update: async ({ where, data }) => {
+            const row = db.participants.find((p) => p.id === where.id);
+            if (data.userId && db.participants.some((p) => p.id !== row.id && p.projectId === row.projectId && p.userId === data.userId)) {
+              throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+            }
+            return Object.assign(row, data);
+          },
+          updateMany: async ({ where, data }) => {
+            const matched = db.participants.filter((p) => matches(p, where));
+            for (const row of matched) {
+              if (data.userId && db.participants.some((p) => p.id !== row.id && p.projectId === row.projectId && p.userId === data.userId)) {
+                throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+              }
+              Object.assign(row, data);
+            }
+            return { count: matched.length };
+          },
+          findUnique: async ({ where }) => db.participants.find((p) => matches(p, where)) ?? null,
+          findFirst: async ({ where }) => db.participants.find((p) => matches(p, where)) ?? null,
         },
-      },
-      participant: {
-        create: async ({ data }) => {
-          const row = { id: `participant-${++seq}`, userId: null, guestCodeHash: null, ...data };
-          db.participants.push(row);
-          return row;
-        },
-        update: async ({ where, data }) => Object.assign(db.participants.find((p) => p.id === where.id), data),
-        findUnique: async ({ where }) => db.participants.find((p) => matches(p, where)) ?? null,
-        findFirst: async ({ where }) => db.participants.find((p) => matches(p, where)) ?? null,
-      },
       user: {
         findUnique: async ({ where }) => db.users.find((u) => u.id === where.id) ?? null,
         update: async ({ where, data }) => Object.assign(db.users.find((u) => u.id === where.id), data),
@@ -65,8 +85,9 @@ vi.mock("@/lib/prisma", () => {
           db.attempts = db.attempts.filter((a) => !matches(a, where));
         },
       },
-    },
-  };
+      $transaction: async (run) => run(prisma),
+    };
+    return { prisma };
 });
 
 const { createGuestProject, enterGuestCode, joinAsGuest, reissueGuestCode } = await import("./guestActions");
@@ -129,6 +150,41 @@ describe("joinAsGuest", () => {
     expect((await joinAsGuest("trip", form({ nickname: "たろう" }))).error).toContain("招待リンクが見つかりません");
     expect(db.participants).toEqual([]);
   });
+
+  it("コード発行が失敗しても、コードなしの参加者を残さない", async () => {
+    const { prisma } = await import("@/lib/prisma");
+    const originalUpdate = prisma.participant.update;
+    const originalCreate = prisma.participant.create;
+    let first = true;
+    // コードなしで一度作ってから update で落ちる従来の実装だとゴミが残る
+    prisma.participant.create = async (args) => {
+      if (!args.data.guestCodeHash) return originalCreate(args);
+      if (first) {
+        first = false;
+        throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+      }
+      return originalCreate(args);
+    };
+    prisma.participant.update = async () => {
+      throw new Error("DB error");
+    };
+    try {
+      const result = await joinGuest("trip", "たろう");
+      expect(result.code).toMatch(/^[2-9A-Z]{5}-[2-9A-Z]{5}$/);
+    } finally {
+      prisma.participant.update = originalUpdate;
+      prisma.participant.create = originalCreate;
+    }
+  });
+
+  it("同じ端末からは1時間に20回までしか参加できない（別の端末からは参加できる）", async () => {
+    for (let i = 0; i < 20; i++) await joinGuest("trip", `たろう${i}`);
+    expect((await joinAsGuest("invite-trip", form({ nickname: "21人目" }))).error).toContain("参加が集中した");
+
+    requestHeaders.set("x-forwarded-for", "198.51.100.7");
+    await joinGuest("trip", "別の端末");
+    expect(db.participants).toHaveLength(21);
+  });
 });
 
 describe("enterGuestCode", () => {
@@ -167,6 +223,16 @@ describe("enterGuestCode", () => {
   it("IPアドレスはそのまま保存しない", async () => {
     await enterGuestCode(form({ code: "AAAAA-BBBBB" }));
     expect(JSON.stringify(db.attempts)).not.toContain("203.0.113.1");
+  });
+
+  it("x-real-ip があるときは、x-forwarded-for を偽装しても回数制限を回避できない", async () => {
+    requestHeaders.set("x-real-ip", "203.0.113.9");
+    for (let i = 0; i < 10; i++) {
+      requestHeaders.set("x-forwarded-for", `10.0.0.${i}`);
+      await enterGuestCode(form({ code: "AAAAA-BBBBB" }));
+    }
+    requestHeaders.set("x-forwarded-for", "10.0.0.99");
+    expect((await enterGuestCode(form({ code }))).error).toContain("しばらく受け付けられません");
   });
 });
 
@@ -229,6 +295,17 @@ describe("reissueGuestCode", () => {
   it("幹事でないゲストは、ほかの人のコードを発行し直せない", async () => {
     expect((await reissueGuestCode(owner.projectId, owner.id)).error).toBeDefined();
   });
+
+  it("退会済みのメンバーには復帰用コードを発行できない", async () => {
+    const ownerCode = await issueGuestCode(owner.id);
+    cookieJar.set(guestCookieName(owner.projectId), normalizeGuestCode(ownerCode));
+    const retired = { id: "pRetired", projectId: owner.projectId, name: "退会太郎", userId: null, guestCodeHash: null, isOwner: false, retired: true };
+    db.participants.push(retired);
+
+    const result = await reissueGuestCode(owner.projectId, retired.id);
+    expect(result.error).toBe("ゲストのメンバーが見つかりません");
+    expect(retired.guestCodeHash).toBeNull();
+  });
 });
 
 describe("claimGuestParticipant（Google アカウントへの引き継ぎ）", () => {
@@ -256,5 +333,20 @@ describe("claimGuestParticipant（Google アカウントへの引き継ぎ）", 
     expect(await claimGuestParticipant({ projectId: "trip", userId: "u1", code: undefined })).toBe("none");
     expect(await claimGuestParticipant({ projectId: "other", userId: "u1", code })).toBe("none");
     expect(guest.userId).toBeNull();
+  });
+
+  it("引き継ぎの直前に同じ Google アカウントで参加されてもエラーにならず conflict を返す", async () => {
+    const { prisma } = await import("@/lib/prisma");
+    const originalTx = prisma.$transaction;
+    prisma.$transaction = async (run) => {
+      db.participants.push({ id: "pConcurrent", projectId: "trip", userId: "u1", name: "まさのり" });
+      return originalTx(run);
+    };
+    try {
+      expect(await claimGuestParticipant({ projectId: "trip", userId: "u1", code })).toBe("conflict");
+      expect(guest.userId).toBeNull();
+    } finally {
+      prisma.$transaction = originalTx;
+    }
   });
 });

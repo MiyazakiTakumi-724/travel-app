@@ -1,20 +1,23 @@
+import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { signIn } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getActor } from "@/lib/actor";
 import SiteHeader from "@/components/SiteHeader";
-import { joinProject } from "./actions";
 import JoinNicknameForm from "./JoinNicknameForm";
 import InviteChoice from "./InviteChoice";
+import InviteConfirm from "./InviteConfirm";
 import { formatTripPeriod } from "@/lib/format";
 import { OG_IMAGE } from "@/lib/ogImage";
 
 // 招待リンクの鍵から、プロジェクトと参加中のメンバー（名前と幹事かどうか）を読む
-const loadInvite = (token) =>
+// 同じリクエスト内の generateMetadata とページ本体でクエリを1回にまとめる
+const loadInvite = cache((token) =>
   prisma.project.findUnique({
     where: { inviteToken: token },
     include: { participants: { where: { retired: false }, select: { name: true, isOwner: true }, orderBy: { id: "asc" } } },
-  });
+  })
+);
 
 // 招待画面と、LINE などのリンクのプレビューに出す、旅行の内容
 function inviteDetails(project) {
@@ -57,25 +60,30 @@ export default async function InvitePage({ params }) {
   const { participant, session } = await getActor(project.id);
   if (participant) redirect(`/projects/${project.id}`);
 
-  // ログインしていなければ、「Googleで参加」か「ゲストで参加」を選んでもらう
-  if (!session?.user?.id) {
-    async function signInWithGoogle() {
-      "use server";
-      await signIn("google", { redirectTo: `/invite/${token}` });
-    }
-    return (
-      <div className="flex min-h-screen flex-col">
-        <SiteHeader logoHref="/" />
-        <main className="flex flex-1 items-center justify-center px-5 py-12">
+  const signInWithGoogle = !session?.user?.id
+    ? async () => {
+        "use server";
+        await signIn("google", { redirectTo: `/invite/${token}` });
+      }
+    : null;
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <SiteHeader logoHref={session?.user?.id ? "/projects" : "/"} />
+      <main className="flex flex-1 items-center justify-center px-5 py-12">
+        {signInWithGoogle ? (
           <InviteChoice inviteToken={token} projectTitle={project.title} details={details} signInAction={signInWithGoogle} />
-        </main>
-      </div>
-    );
-  }
-
-  if (!session.user.nickname) {
-    return <JoinNicknameForm inviteToken={token} projectTitle={project.title} details={details} />;
-  }
-
-  await joinProject(token);
+        ) : !session.user.nickname ? (
+          <JoinNicknameForm inviteToken={token} projectTitle={project.title} details={details} />
+        ) : (
+          <InviteConfirm
+            inviteToken={token}
+            projectTitle={project.title}
+            details={details}
+            nickname={session.user.nickname}
+          />
+        )}
+      </main>
+    </div>
+  );
 }
