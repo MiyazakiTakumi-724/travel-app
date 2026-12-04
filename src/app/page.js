@@ -76,8 +76,8 @@ export default async function Home({ searchParams }) {
       </SiteHeader>
 
       <main className="flex-1">
-        {/* スマホでは「タイトル → 説明 → ログインボタン → 精算券」の順に縦に並べ、最初の画面でボタンが見えるようにする */}
-        <section className="mx-auto grid w-full max-w-280 items-center gap-12 px-5 pt-8 pb-20 sm:px-6 md:grid-cols-[1.1fr_1fr] md:gap-14 md:pt-16 md:pb-24">
+        {/* PCは左右2列（右の精算券は上揃え＋固定余白にして折り畳み開閉で動かないようにする）、スマホは精算券を出さない */}
+        <section className="mx-auto grid w-full max-w-280 items-start gap-12 px-5 pt-8 pb-20 sm:px-6 md:grid-cols-[1.1fr_1fr] md:gap-14 md:pt-16 md:pb-24">
           <div className="flex min-w-0 flex-col">
             {deleted && (
               <p role="status" className="mb-6 rounded-xl bg-paper px-4.5 py-3.5 text-sm leading-relaxed font-bold text-primary">
@@ -145,7 +145,7 @@ export default async function Home({ searchParams }) {
           <div
             role="img"
             aria-label="精算の例：沖縄旅行を4人で精算。じろうさんがあきらさんに19,000円、はなこさんがあきらさんに2,000円とゆうきさんに11,000円を支払う"
-            className="mx-auto w-full max-w-110 -rotate-2 drop-shadow-[0_24px_28px_rgb(21_128_196/0.18)]"
+            className="mx-auto hidden w-full max-w-110 -rotate-2 drop-shadow-[0_24px_28px_rgb(21_128_196/0.18)] md:mt-16 md:block"
           >
             <div className="ticket-top px-6 pt-5 pb-6 sm:px-7.5">
               <div className="flex items-baseline justify-between gap-3 border-b-2 border-dashed border-line-dashed pb-4">
