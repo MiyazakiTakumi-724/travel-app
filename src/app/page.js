@@ -34,12 +34,6 @@ const steps = [
   },
 ];
 
-const points = [
-  ["招待リンク", "で友達が参加"],
-  ["日程調整", "もできる"],
-  ["精算額", "を自動で計算"],
-];
-
 // ヒーロー右側の精算券は装飾用のダミー。使い方ページ・README と同じ「沖縄旅行：4人で ¥76,000」の例の送金3回
 const sampleTransfers = [
   ["はなこ → あきら", "¥2,000"],
@@ -94,16 +88,8 @@ export default async function Home({ searchParams }) {
               旅行<span className="text-primary">清算</span>アプリ
             </h1>
             <p className="phrase mt-4 max-w-[26em] text-[17px] leading-[1.9] text-ink-sub">
-              支払いを記録するだけで、誰が誰にいくら払えばいいかを自動で計算します。Googleアカウントでもゲストでも、すぐに始められます。
+              払ったお金を入れるだけ。誰が誰にいくら送るかを自動で計算します。
             </p>
-            <ul className="mt-5 flex flex-wrap gap-2.5">
-              {points.map(([strong, rest]) => (
-                <li key={strong} className="rounded-full bg-paper px-3.5 py-1.5 text-[13px] font-bold text-ink-sub">
-                  <b className="text-primary">{strong}</b>
-                  {rest}
-                </li>
-              ))}
-            </ul>
 
             {/* 始め方をまとめて置く：Googleでログイン／ゲストで作成／（ゲストだった人は）コードで戻る */}
             <div className="mt-8 flex w-full max-w-md flex-col gap-3">
@@ -138,11 +124,21 @@ export default async function Home({ searchParams }) {
                 <Link href="/privacy" className="underline hover:text-primary">プライバシーポリシー</Link>
                 に同意したことになります。
               </p>
-              <div className="mt-2 rounded-xl bg-paper px-4.5 pt-3.5 pb-4">
-                <GuestCodeForm
-                  initialError={guest === "invalid" ? "リンクのコードが見つかりませんでした。コードを入力してください" : ""}
-                />
-              </div>
+              <details open={guest === "invalid" || undefined} className="group mt-2 rounded-xl bg-paper px-4.5 py-2.5">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-bold text-primary transition-colors hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+                  <span
+                    aria-hidden="true"
+                    className="text-xs transition-transform motion-reduce:transition-none group-open:rotate-180">
+                    ▾
+                  </span>
+                  別のスマホ・復帰用コードでお持ちの方はこちら
+                </summary>
+                <div className="mt-2.5 border-t border-line-soft pt-3 pb-1.5">
+                  <GuestCodeForm
+                    initialError={guest === "invalid" ? "リンクのコードが見つかりませんでした。コードを入力してください" : ""}
+                  />
+                </div>
+              </details>
             </div>
           </div>
 
@@ -184,27 +180,22 @@ export default async function Home({ searchParams }) {
                 くわしい使い方 →
               </Link>
             </div>
-            {/* 手順を路線図の駅に見立てて並べる */}
-            <div className="relative mt-10">
-              <div
-                aria-hidden="true"
-                className="absolute top-3 bottom-3 left-[11px] w-1.5 rounded-full bg-primary md:top-[11px] md:right-3 md:bottom-auto md:left-3 md:h-1.5 md:w-auto"
-              />
-              <ol className="relative grid gap-7 md:grid-cols-5 md:gap-0">
-                {steps.map((step, index) => (
-                  <li key={step.title} className="relative pl-12 md:pl-0 md:pr-6">
-                    <span
-                      aria-hidden="true"
-                      className={`absolute top-0 left-0 block size-7 rounded-full border-[6px] bg-paper md:relative ${
-                        index === steps.length - 1 ? "border-pay" : "border-primary"
-                      }`}
-                    />
-                    <h3 className="heading text-lg md:mt-4.5">{step.title}</h3>
-                    <p className="phrase mt-1.5 max-w-[18em] text-[15px] leading-[1.8] text-ink-sub md:max-w-none md:text-sm">{step.description}</p>
-                  </li>
-                ))}
-              </ol>
-            </div>
+            {/* モックと揃えた番号付きステップ */}
+            <ol className="mt-8 grid gap-6 sm:grid-cols-2 md:mt-10 md:grid-cols-5 md:gap-5">
+              {steps.map((step, index) => (
+                <li key={step.title} className="flex items-start gap-3.5 md:flex-col md:gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-sm font-bold text-white amount">
+                    {index + 1}
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="heading text-[17px] leading-snug md:text-lg">{step.title}</h3>
+                    <p className="phrase mt-1 max-w-[20em] text-[14px] leading-[1.75] text-ink-sub md:max-w-none">{step.description}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
 
             {/* 使い方を読み終えた位置にもう一度ボタンを置き、上まで戻らずに始められるようにする */}
             <div className="mt-14 flex flex-col items-start gap-4 border-t-2 border-dashed border-line-dashed pt-10 sm:flex-row sm:items-center sm:justify-between">

@@ -132,11 +132,13 @@ export default function SettlementReceipt({ participants, payments, displayNames
       {/* ほかのメンバーの精算（最初は閉じておき、開くと1人ずつ見られる） */}
       {others.length > 0 && (
         <details className="group rounded-xl bg-paper">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4.5 font-bold focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
-            ほかのメンバーの精算
-            <span aria-hidden="true" className="text-ink-faint transition-transform group-open:rotate-180">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4.5 font-bold focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+            <span
+              aria-hidden="true"
+              className="text-ink-muted transition-transform motion-reduce:transition-none group-open:rotate-180">
               ▾
             </span>
+            ほかのメンバーの精算
           </summary>
           <ul className="flex flex-col px-4.5 pb-3">
             {others.map((row) => {

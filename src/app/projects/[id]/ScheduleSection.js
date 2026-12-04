@@ -15,7 +15,7 @@ import { CheckIcon } from "@/components/icons";
 import ItinerarySection from "./ItinerarySection";
 import { fieldLabelClass, primaryButtonClass, textButtonClass, textFieldClass } from "@/components/ui";
 import { addDays, daysBetween, dayKind, eachDay, formatDays, formatShortDate, formatTripDates, holidayName, parseDate } from "@/lib/dates";
-import { availableCount, fitsInRange, schedulePhase, tallyAnswers, tripEndDate } from "@/lib/schedule";
+import { availableCount, filterDatesWithAvailability, fitsInRange, schedulePhase, tallyAnswers, tripEndDate } from "@/lib/schedule";
 
 const WEEKDAY_LABELS = ["日", "月", "火", "水", "木", "金", "土"];
 const KIND_TEXT = { holiday: "text-pay", saturday: "text-primary", weekday: "text-ink" };
@@ -43,6 +43,7 @@ const namesOf = (ids, displayNames) => ids.map((id) => displayNames.get(id)).joi
 export default function ScheduleSection({ project, currentParticipantId, isOwner, displayNames, save }) {
   const [, startTransition] = useTransition();
   const [confirmDialog, confirm] = useConfirm();
+  const [hideZeroDays, setHideZeroDays] = useState(false);
   const days = project.days;
   const participants = project.participants;
   const me = participants.find((p) => p.id === currentParticipantId);
@@ -162,6 +163,10 @@ export default function ScheduleSection({ project, currentParticipantId, isOwner
   const submittedIds = people.filter((p) => p.availabilitySubmitted).map((p) => p.id);
   const notSubmittedIds = people.filter((p) => !p.availabilitySubmitted).map((p) => p.id);
   const stepIndex = STEPS.findIndex((s) => s.phase === phase);
+  const allDates = eachDay(project.rangeStart, project.rangeEnd);
+  const availableDates = filterDatesWithAvailability(allDates, people);
+  const zeroDayCount = allDates.length - availableDates.length;
+  const tableDates = hideZeroDays ? availableDates : allDates;
 
   return (
     <div className="flex flex-col gap-8">
@@ -175,23 +180,25 @@ export default function ScheduleSection({ project, currentParticipantId, isOwner
             <li
               key={step.phase}
               aria-current={index === stepIndex ? "step" : undefined}
-              className={`rounded-lg px-1.5 py-2 ${
-                index === stepIndex ? "bg-primary text-white" : index < stepIndex ? "bg-line-soft text-primary" : "bg-sky-ground text-ink-faint"
+              className={`flex items-center justify-center rounded-lg px-1.5 py-2 ${
+                index === stepIndex ? "bg-primary text-white" : index < stepIndex ? "bg-line-soft text-[#0E68A1]" : "bg-sky-ground text-ink-faint"
               }`}>
-              {/* 終わった段階は、番号の代わりに ✓ を出す（番号と ✓ を並べると狭い画面で3行になるため） */}
-              {index < stepIndex ? (
-                <>
-                  <span aria-hidden="true">✓ </span>
-                  <span className="sr-only">{index + 1}.（済み）</span>
-                </>
-              ) : (
-                `${index + 1}. `
-              )}
-              {step.label.map((part) => (
-                <span key={part} className="inline-block">
-                  {part}
-                </span>
-              ))}
+              <span>
+                {/* 終わった段階は、番号の代わりに ✓ を出す（番号と ✓ を並べると狭い画面で3行になるため） */}
+                {index < stepIndex ? (
+                  <>
+                    <span aria-hidden="true">✓ </span>
+                    <span className="sr-only">{index + 1}.（済み）</span>
+                  </>
+                ) : (
+                  `${index + 1}. `
+                )}
+                {step.label.map((part) => (
+                  <span key={part} className="inline-block">
+                    {part}
+                  </span>
+                ))}
+              </span>
             </li>
           ))}
         </ol>
@@ -268,9 +275,18 @@ export default function ScheduleSection({ project, currentParticipantId, isOwner
 
       {/* 提出の状況とみんなの予定 */}
       <section className="flex flex-col gap-3.5" aria-labelledby="everyone">
-        <SectionTitle id="everyone">
-          みんなの行ける日
-        </SectionTitle>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SectionTitle id="everyone">
+            みんなの行ける日
+          </SectionTitle>
+          <button
+            type="button"
+            aria-pressed={hideZeroDays}
+            onClick={() => setHideZeroDays((current) => !current)}
+            className="inline-flex min-h-11 items-center rounded-full border-[1.5px] border-[#6497B3] bg-paper px-3.5 text-sm font-bold text-ink-sub transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-white focus-visible:outline-2 focus-visible:outline-primary">
+            0人の日を隠す{zeroDayCount > 0 && `（${zeroDayCount}日）`}
+          </button>
+        </div>
         {phase === "collecting" && (
           <p className="rounded-xl bg-paper px-4.5 py-3 text-sm text-ink-sub">
             提出済み <b className="amount text-base text-ink">{submittedIds.length}</b> / {people.length}人
@@ -278,10 +294,11 @@ export default function ScheduleSection({ project, currentParticipantId, isOwner
           </p>
         )}
         <EveryoneTable
-          dates={eachDay(project.rangeStart, project.rangeEnd)}
+          dates={tableDates}
           people={people}
           displayNames={displayNames}
           currentParticipantId={currentParticipantId}
+          onResetFilter={() => setHideZeroDays(false)}
         />
       </section>
 
@@ -531,12 +548,32 @@ function MonthCalendars({ rangeStart, rangeEnd, available, locked, onToggle }) {
 }
 
 // メンバー × 日付の表。○ が行ける日、一番下は行ける人数（提出した人だけで数える）。まだ提出していない人は薄く表示する
-function EveryoneTable({ dates, people, displayNames, currentParticipantId }) {
+function EveryoneTable({ dates, people, displayNames, currentParticipantId, onResetFilter }) {
+  if (dates.length === 0) {
+    return (
+      <div className="flex flex-col items-center gap-2 rounded-xl bg-paper px-6 py-8 text-center">
+        <p className="font-bold">行ける人がいる日はまだありません</p>
+        {onResetFilter && (
+          <button
+            type="button"
+            onClick={onResetFilter}
+            className={`${textButtonClass} hover:text-primary`}>
+            すべての日を表示する
+          </button>
+        )}
+      </div>
+    );
+  }
+
   const counts = dates.map((date) => availableCount(date, people));
   const maxCount = Math.max(...counts);
 
   return (
-    <div className="overflow-x-auto rounded-xl bg-paper">
+    <div
+      tabIndex={0}
+      role="region"
+      aria-labelledby="everyone"
+      className="overflow-x-auto rounded-xl bg-paper focus-visible:outline-2 focus-visible:outline-primary">
       <table className="border-separate border-spacing-0 text-sm">
         <thead>
           <tr>
@@ -554,22 +591,26 @@ function EveryoneTable({ dates, people, displayNames, currentParticipantId }) {
         <tbody>
           {people.map((person) => {
             const dateSet = new Set(person.availableDays);
+            const submitted = person.availabilitySubmitted;
+            const stickyBg = submitted ? "bg-paper" : "bg-[#F4FAFD]";
             return (
-              <tr key={person.id} className={person.availabilitySubmitted ? "" : "opacity-50"}>
+              <tr key={person.id} className={submitted ? "" : "bg-[#F4FAFD]"}>
                 <th
                   scope="row"
-                  className={`sticky left-0 z-10 max-w-36 border-t border-sky-ground bg-paper px-3 py-2 text-left leading-snug font-bold wrap-anywhere ${
-                    person.id === currentParticipantId ? "text-primary" : ""
+                  className={`sticky left-0 z-10 max-w-36 border-t border-sky-ground ${stickyBg} px-3 py-2 text-left leading-snug font-bold wrap-anywhere ${
+                    person.id === currentParticipantId ? "text-primary" : submitted ? "" : "text-ink-sub"
                   }`}>
                   {displayNames.get(person.id)}
-                  {!person.availabilitySubmitted && <span className="ml-1 text-xs font-medium text-ink-faint">未提出</span>}
+                  {!submitted && <span className="sr-only">（未提出）</span>}
                 </th>
                 {dates.map((date) => {
                   const on = dateSet.has(date);
                   return (
                     <td
                       key={date}
-                      className={`border-t border-sky-ground py-2 text-center font-bold ${on ? "bg-primary/10 text-primary" : "text-line-dashed"}`}>
+                      className={`border-t border-sky-ground py-2 text-center font-bold ${
+                        on ? "bg-primary/10 text-primary" : submitted ? "text-line-dashed" : "text-ink-muted"
+                      }`}>
                       {on ? "○" : "・"}
                     </td>
                   );

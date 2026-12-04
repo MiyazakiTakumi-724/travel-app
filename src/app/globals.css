@@ -29,6 +29,47 @@ body {
   text-wrap: pretty;
 }
 
+@media (width < 64rem) {
+  html {
+    /* スマホ下部の固定バー・タブの裏にフォーカス位置やスクロール先が隠れないようにする */
+    scroll-padding-bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* 横スクロール可能なフィルタ等で、続きがある側の端だけをフェードさせてヒントを出す */
+.fade-scroller {
+  scrollbar-width: none;
+  scroll-padding-inline: 24px;
+  --fade-l: 0px;
+  --fade-r: 0px;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--fade-l),
+    #000 calc(100% - var(--fade-r)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--fade-l),
+    #000 calc(100% - var(--fade-r)),
+    transparent 100%
+  );
+}
+
+.fade-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.fade-scroller.has-more-left {
+  --fade-l: 28px;
+}
+
+.fade-scroller.has-more-right {
+  --fade-r: 36px;
+}
+
 /* 見出し・ボタンなどの短い文は、日本語を文節の切れ目で改行する（「Google / アカウント」「同意し / た」のような切れ方を防ぐ）。
    長い文章は行がガタガタになるので、ふつうの改行のまま。短い説明文には .phrase を付ける。対応していないブラウザでは今までどおり */
 :where(h1, h2, h3, h4, button, label, th, .phrase) {

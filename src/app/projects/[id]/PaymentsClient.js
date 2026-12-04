@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useOptimistic, useState, useTransition } from "react";
+import { useCallback, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { addPayment, deletePayment, deleteProject, editPayment, editProject, restorePayment } from "./actions";
@@ -31,17 +31,12 @@ function TodoDot() {
   );
 }
 
-// スマホで下に並べるタブ（PCは「日程・支払い・精算」の3つに分け、メンバーは支払いの横に並べる）
+// 表示するタブ一覧（PC・スマホ共通の4タブ）
 const TABS = [
   { id: "schedule", label: "日程", Icon: CalendarIcon },
   { id: "payments", label: "支払い", Icon: ListIcon },
   { id: "settle", label: "精算", Icon: ReceiptIcon },
   { id: "members", label: "メンバー", Icon: UsersIcon },
-];
-const DESKTOP_TABS = [
-  { id: "schedule", label: "日程", Icon: CalendarIcon },
-  { id: "payments", label: "支払い", Icon: ListIcon },
-  { id: "settle", label: "精算", Icon: ReceiptIcon },
 ];
 
 export default function PaymentsClient({ project, currentParticipantId, isOwner, isGuest = false }) {
@@ -56,14 +51,23 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
     const isScheduling = !project.startDate && !project.endDate && Boolean(project.days);
     return isScheduling ? "schedule" : "payments";
   });
-  const selectTab = (id) => {
+  const selectTab = (id, { preserveScroll = false } = {}) => {
     setTab(id);
     window.history.replaceState(null, "", `?tab=${id}`);
-    window.scrollTo({ top: 0 });
+    if (!preserveScroll) window.scrollTo({ top: 0 });
   };
-  // 支払いとメンバーは、PCでは「支払い」の画面に並べ、スマホではそれぞれのタブに分ける
-  const onPaymentsView = tab === "payments" || tab === "members";
-  const panelClass = (id) => (tab === id ? "" : onPaymentsView ? "max-lg:hidden" : "hidden");
+  const handleTabKeyDown = (event, index) => {
+    let nextIndex = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % TABS.length;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + TABS.length) % TABS.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = TABS.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const tabs = event.currentTarget.parentElement?.querySelectorAll('[role="tab"]');
+    tabs?.[nextIndex]?.focus();
+    selectTab(TABS[nextIndex].id, { preserveScroll: true });
+  };
 
   // 支払いを記録するシートを開いているか
   const [isOpen, setIsOpen] = useState(false);
@@ -227,6 +231,30 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
   const [payerFilter, setPayerFilter] = useState([]);
   const togglePayerFilter = (id) =>
     setPayerFilter((current) => (current.includes(id) ? current.filter((p) => p !== id) : [...current, id]));
+  const filterScrollerRef = useRef(null);
+  const [filterFade, setFilterFade] = useState({ left: false, right: false });
+  const updateFilterFade = useCallback(() => {
+    const el = filterScrollerRef.current;
+    if (!el) return;
+    const next = {
+      left: el.scrollLeft > 4,
+      right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4,
+    };
+    setFilterFade((prev) => (prev.left === next.left && prev.right === next.right ? prev : next));
+  }, []);
+
+  useEffect(() => {
+    const el = filterScrollerRef.current;
+    if (!el) return;
+    const rafId = window.requestAnimationFrame(updateFilterFade);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateFilterFade) : null;
+    observer?.observe(el);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observer?.disconnect();
+    };
+  }, [updateFilterFade, tab, project.participants.length, payments.length]);
+
   const visiblePayments = filterPayments(payments, { payerIds: payerFilter });
   const isFiltered = payerFilter.length > 0;
   const totalAmount = visiblePayments.reduce((sum, payment) => sum + payment.amount, 0);
@@ -297,16 +325,21 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
         </div>
 
         {/* PC用の切り替え（スマホは画面下のタブ） */}
-        <div role="tablist" aria-label="表示の切り替え" className="grid w-fit grid-cols-3 rounded-xl bg-paper p-1 max-lg:hidden">
-          {DESKTOP_TABS.map(({ id, label, Icon }) => {
-            const selected = tab === id || (id === "payments" && tab === "members");
+        <div role="tablist" aria-label="表示の切り替え" className="grid w-fit grid-cols-4 rounded-xl bg-paper p-1 max-lg:hidden">
+          {TABS.map(({ id, label, Icon }, index) => {
+            const selected = tab === id;
             return (
               <button
                 key={id}
+                type="button"
                 role="tab"
+                id={`desktop-tab-${id}`}
                 aria-selected={selected}
+                aria-controls={`panel-${id}`}
+                tabIndex={selected ? 0 : -1}
                 onClick={() => selectTab(id)}
-                className="relative inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-6 text-[15px] font-bold text-ink-sub transition-colors aria-selected:bg-primary aria-selected:text-white focus-visible:outline-2 focus-visible:outline-primary">
+                onKeyDown={(event) => handleTabKeyDown(event, index)}
+                className="relative inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 text-[15px] font-bold text-ink-sub transition-colors hover:text-ink aria-selected:text-primary focus-visible:outline-2 focus-visible:outline-primary">
                 <Icon />
                 {label}
                 {id === "schedule" && scheduleTodo && (
@@ -314,6 +347,9 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
                     <span aria-hidden="true" className="size-2 rounded-full bg-pay" />
                     <span className="sr-only">（やることがあります）</span>
                   </>
+                )}
+                {selected && (
+                  <span aria-hidden="true" className="absolute inset-x-3 bottom-0 border-b-[3px] border-primary" />
                 )}
               </button>
             );
@@ -352,83 +388,91 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
           />
         </section>
 
-        <div className={`grid items-start gap-8 lg:grid-cols-[1fr_380px] lg:gap-10 ${onPaymentsView ? "" : "hidden"}`}>
-          <section
-            id="panel-payments"
-            role="tabpanel"
-            aria-labelledby="payments-heading"
-            className={`flex min-w-0 flex-col gap-3.5 ${panelClass("payments")}`}>
-            <div className="flex items-baseline justify-between gap-4">
-              <h2 id="payments-heading" className="text-xl font-black">支払い記録</h2>
-              <span className="text-sm text-ink-sub">
-                {isFiltered && `${visiblePayments.length}件・`}合計 {formatYen(totalAmount)}
-              </span>
+        <section
+          id="panel-payments"
+          role="tabpanel"
+          aria-labelledby="payments-heading"
+          className={tab === "payments" ? "flex w-full max-w-2xl flex-col gap-3.5" : "hidden"}>
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 id="payments-heading" className="text-xl font-black">支払い記録</h2>
+            <span className="text-sm text-ink-sub">
+              {isFiltered && `${visiblePayments.length}件・`}合計 {formatYen(totalAmount)}
+            </span>
+          </div>
+
+          {payments.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <p className="text-xs text-ink-muted">支払った人で絞り込み（複数選べます）</p>
+              {/* 支払った人で絞り込む。複数人を選べる。「全員」で選択をすべて外す */}
+              <div
+                ref={filterScrollerRef}
+                role="group"
+                aria-label="支払った人で絞り込む"
+                onScroll={updateFilterFade}
+                className={`fade-scroller -mx-5 flex gap-2 overflow-x-auto px-5 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 ${
+                  filterFade.left ? "has-more-left" : ""
+                } ${filterFade.right ? "has-more-right" : ""}`}>
+                {[{ id: null, name: "全員" }, ...project.participants.map((p) => ({ id: p.id, name: displayNames.get(p.id) }))].map(
+                  (option) => (
+                    <button
+                      key={option.id ?? "all"}
+                      type="button"
+                      aria-pressed={option.id === null ? payerFilter.length === 0 : payerFilter.includes(option.id)}
+                      onClick={(event) => {
+                        if (option.id === null) setPayerFilter([]);
+                        else togglePayerFilter(option.id);
+                        event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+                      }}
+                      className="inline-flex min-h-11 shrink-0 items-center rounded-full border-[1.5px] border-[#6497B3] bg-paper px-3.5 text-sm font-bold whitespace-nowrap text-ink-sub transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-white focus-visible:outline-2 focus-visible:outline-primary">
+                      {option.name}
+                    </button>
+                  )
+                )}
+              </div>
             </div>
+          )}
 
-            {payments.length > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <p className="text-xs text-ink-muted">支払った人で絞り込み（複数選べます）</p>
-                {/* 支払った人で絞り込む。複数人を選べる。「全員」で選択をすべて外す */}
-                <div role="group" aria-label="支払った人で絞り込む" className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
-                  {[{ id: null, name: "全員" }, ...project.participants.map((p) => ({ id: p.id, name: displayNames.get(p.id) }))].map(
-                    (option) => (
-                      <button
-                        key={option.id ?? "all"}
-                        type="button"
-                        aria-pressed={option.id === null ? payerFilter.length === 0 : payerFilter.includes(option.id)}
-                        onClick={() => (option.id === null ? setPayerFilter([]) : togglePayerFilter(option.id))}
-                        className="inline-flex min-h-9 shrink-0 items-center rounded-full border-[1.5px] border-line-dashed bg-paper px-3.5 text-sm font-bold whitespace-nowrap text-ink-sub transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-white focus-visible:outline-2 focus-visible:outline-primary">
-                        {option.name}
-                      </button>
-                    )
-                  )}
-                </div>
-              </div>
-            )}
-
-            {payments.length === 0 ? (
+          {payments.length === 0 ? (
+            <button
+              onClick={() => setIsOpen(true)}
+              className="flex min-h-45 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line-dashed font-bold text-primary transition-colors hover:bg-paper focus-visible:outline-2 focus-visible:outline-primary">
+              <PlusIcon size={24} />
+              最初の支払いを記録
+            </button>
+          ) : visiblePayments.length === 0 ? (
+            <div className="flex flex-col items-center gap-1 rounded-xl bg-paper px-6 py-8 text-center">
+              <p className="font-bold">条件に合う支払いはありません</p>
               <button
-                onClick={() => setIsOpen(true)}
-                className="flex min-h-45 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line-dashed font-bold text-primary transition-colors hover:bg-paper focus-visible:outline-2 focus-visible:outline-primary">
-                <PlusIcon size={24} />
-                最初の支払いを記録
+                onClick={() => setPayerFilter([])}
+                className={`${textButtonClass} hover:text-primary`}>
+                絞り込みをやめる
               </button>
-            ) : visiblePayments.length === 0 ? (
-              <div className="flex flex-col items-center gap-1 rounded-xl bg-paper px-6 py-8 text-center">
-                <p className="font-bold">条件に合う支払いはありません</p>
-                <button
-                  onClick={() => setPayerFilter([])}
-                  className={`${textButtonClass} hover:text-primary`}>
-                  絞り込みをやめる
-                </button>
-              </div>
-            ) : (
-              <ul className="divide-y divide-sky-ground rounded-xl bg-paper">
-                {visiblePayments.map((payment) => (
-                  <PaymentRow
-                    key={payment.id}
-                    payment={payment}
-                    payerName={displayNames.get(payment.payerId) ?? "不明"}
-                    onEdit={setEditingPayment}
-                  />
-                ))}
-              </ul>
-            )}
-          </section>
+            </div>
+          ) : (
+            <ul className="divide-y divide-sky-ground rounded-xl bg-paper">
+              {visiblePayments.map((payment) => (
+                <PaymentRow
+                  key={payment.id}
+                  payment={payment}
+                  payerName={displayNames.get(payment.payerId) ?? "不明"}
+                  onEdit={setEditingPayment}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
 
-          {/* メンバー。スマホは「メンバー」タブ、PCは「支払い」の右の列に出す */}
-          <MembersPanel
-            className={`flex min-w-0 flex-col gap-3.5 ${panelClass("members")}`}
-            project={project}
-            displayNames={displayNames}
-            payments={payments}
-            currentParticipantId={currentParticipantId}
-            isOwner={isOwner}
-            isGuest={isGuest}
-            claimResult={claimResult}
-            track={track}
-          />
-        </div>
+        <MembersPanel
+          className={tab === "members" ? "flex w-full max-w-2xl flex-col gap-3.5" : "hidden"}
+          project={project}
+          displayNames={displayNames}
+          payments={payments}
+          currentParticipantId={currentParticipantId}
+          isOwner={isOwner}
+          isGuest={isGuest}
+          claimResult={claimResult}
+          track={track}
+        />
       </main>
 
       {/* スマホ用の下部。自分の収支と「記録」ボタンのバー、その下にタブ（PCでは出さない） */}
@@ -455,6 +499,7 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
           {TABS.map(({ id, label, Icon }) => (
             <button
               key={id}
+              type="button"
               role="tab"
               aria-selected={tab === id}
               aria-controls={`panel-${id}`}

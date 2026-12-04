@@ -45,8 +45,8 @@ export function GuestCodeDetails({ code, projectTitle, onSaved }) {
   return (
     <div className="flex flex-col gap-3">
       <div>
-        <p className="text-xs font-bold text-ink-muted">復帰用コード</p>
-        <p className="mt-1 amount text-[34px] leading-tight tracking-wider text-primary">{code}</p>
+        <p className="text-[13px] font-bold text-ink-muted">復帰用コード</p>
+        <p className="mt-0.5 amount text-[34px] leading-tight tracking-wider text-primary">{code}</p>
       </div>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={copyCode} className={`${secondaryButtonClass} min-h-12 px-2 text-sm whitespace-nowrap`}>
@@ -64,11 +64,16 @@ export function GuestCodeDetails({ code, projectTitle, onSaved }) {
         </p>
       )}
       {personalUrl && (
-        <p className="text-xs leading-relaxed text-ink-muted">
-          専用リンク：<span className="break-all text-ink-sub select-all">{personalUrl}</span>
-        </p>
+        <div className="rounded-lg bg-sky-ground/60 px-3 py-2 text-[13px] leading-relaxed">
+          <p className="font-bold text-ink-muted">専用リンク：</p>
+          <p className="font-mono text-ink-sub wrap-anywhere select-all">
+            {origin}/g/
+            <wbr />
+            <span className="font-bold whitespace-nowrap text-ink">{code}</span>
+          </p>
+        </div>
       )}
-      <p className="text-xs leading-relaxed font-bold text-pay">
+      <p className="text-[13px] leading-relaxed font-bold text-pay">
         このコードとリンクを知っている人は、あなたとして操作できます。本人以外には見せないでください。
       </p>
     </div>
@@ -104,9 +109,9 @@ export default function GuestCodePanel({ code, projectId, projectTitle, heading 
       </div>
       <div className="ticket-bottom flex flex-col gap-4 px-7 pt-6 pb-7">
         {/* コードをなくすと別の端末から戻れなくなるのが一番困るので、コードのすぐ上で必ず控えてもらう */}
-        <div className="rounded-lg border-[1.5px] border-pay/40 bg-[#FCECE8] px-3.5 py-3">
-          <p className="font-bold text-pay">コードを控えてください</p>
-          <p className="mt-0.5 text-xs leading-relaxed text-ink-sub">
+        <div className="rounded-r-lg border-l-4 border-[#B63923] bg-[#FCECE8] px-3.5 py-2.5">
+          <p className="font-bold text-[#B63923]">コードを控えてください</p>
+          <p className="mt-0.5 text-[13px] leading-relaxed text-ink-sub">
             別のスマホやブラウザで開くときに必要です。メモ・スクリーンショット・下のボタンで残せます。
           </p>
         </div>
@@ -115,7 +120,7 @@ export default function GuestCodePanel({ code, projectId, projectTitle, heading 
           プロジェクトを開く
         </button>
         {organizerHint && (
-          <p className="text-xs leading-relaxed text-ink-muted">
+          <p className="text-[13px] leading-relaxed text-ink-muted">
             あなたはこのプロジェクトの幹事です。メンバーが参加したら、ほかの人も幹事にしておくと、コードをなくしても発行し直してもらえて安心です。
           </p>
         )}

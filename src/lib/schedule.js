@@ -55,6 +55,11 @@ export function availableCount(date, participants) {
   return activeMembers(participants).filter((p) => p.availabilitySubmitted && p.availableDays.includes(date)).length;
 }
 
+// 行ける人数が 1 人以上いる日付だけに絞り込む
+export function filterDatesWithAvailability(dates, participants) {
+  return dates.filter((date) => availableCount(date, participants) > 0);
+}
+
 // 仮決定の日程への答えを集計する。全員が ○ なら確定してよい
 export function tallyAnswers(participants) {
   const members = activeMembers(participants);

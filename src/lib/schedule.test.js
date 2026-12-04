@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   availableCount,
+  filterDatesWithAvailability,
   fitsInRange,
   isValidDays,
   myScheduleTodo,
@@ -85,6 +86,16 @@ describe("そのほか", () => {
     const withDraft = submitted.map((p) => (p.id === "c" ? { ...p, availabilitySubmitted: false } : p));
     expect(availableCount("2026-11-03", withDraft)).toBe(2);
     expect(availableCount("2026-11-06", withDraft)).toBe(0);
+  });
+
+  it("行ける人数が 0 人の日を除外する", () => {
+    const dates = ["2026-11-01", "2026-11-02", "2026-11-06", "2026-11-07"];
+    const submitted = participants.map((p) => ({ ...p, availabilitySubmitted: true }));
+    expect(filterDatesWithAvailability(dates, submitted)).toEqual(["2026-11-01", "2026-11-02", "2026-11-06"]);
+
+    // c が未提出になると 11-06 も 0 人になり除外される
+    const withDraft = submitted.map((p) => (p.id === "c" ? { ...p, availabilitySubmitted: false } : p));
+    expect(filterDatesWithAvailability(dates, withDraft)).toEqual(["2026-11-01", "2026-11-02"]);
   });
 });
 
