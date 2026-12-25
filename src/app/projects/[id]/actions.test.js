@@ -230,6 +230,12 @@ describe("ゲスト（復帰用コードの Cookie）", () => {
     expect(db.payments).toHaveLength(1);
   });
 
+  it("自分のコードを、ほかのプロジェクトの Cookie に入れても、そのプロジェクトは操作できない", async () => {
+    guestCookies.set(guestCookieName("other"), "K7QM3-XRP4N");
+    expect(await addPayment("other", form([["payerId", "pOther"], ["amount", "500"]]))).toEqual({ error: "ログインし直してください" });
+    expect(db.payments).toHaveLength(1);
+  });
+
   it("ゲストでも幹事なら、幹事だけの操作ができる", async () => {
     db.participants.find((p) => p.id === "pGuest").isOwner = true;
     guestCookies.set(guestCookieName("trip"), "K7QM3-XRP4N");
@@ -254,6 +260,8 @@ describe("ゲスト（復帰用コードの Cookie）", () => {
 });
 
 describe("editPayment / deletePayment", () => {
+  const edited = () => form([["payerId", "pMember"], ["memo", "書き換え"], ["amount", "1"]]);
+
   it("メンバーは支払いを編集できる", async () => {
     await editPayment("trip", "pay1", form([["payerId", "pOwner"], ["memo", "宿代"], ["amount", "12000"]]));
     expect(db.payments[0]).toMatchObject({ payerId: "pOwner", memo: "宿代", amount: 12000 });
@@ -262,6 +270,21 @@ describe("editPayment / deletePayment", () => {
   it("ほかのプロジェクトの参加者には付け替えられない", async () => {
     await editPayment("trip", "pay1", form([["payerId", "pOther"], ["amount", "12000"]]));
     expect(db.payments[0]).toMatchObject({ payerId: "pMember", amount: 9000 });
+  });
+
+  it("メンバーでない人や、ログインしていない人は編集できない", async () => {
+    loginAs("outsider");
+    expect(await editPayment("trip", "pay1", edited())).toEqual({ error: "このプロジェクトのメンバーではありません" });
+    loginAs(null);
+    expect(await editPayment("trip", "pay1", edited())).toEqual({ error: "ログインし直してください" });
+    expect(db.payments[0]).toMatchObject({ memo: "宿", amount: 9000 });
+  });
+
+  it("自分のプロジェクトを通して、ほかのプロジェクトの支払いを編集・削除することはできない", async () => {
+    loginAs("outsider");
+    await editPayment("other", "pay1", form([["payerId", "pOther"], ["memo", "書き換え"], ["amount", "1"]]));
+    await deletePayment("other", "pay1");
+    expect(db.payments).toEqual([{ id: "pay1", payerId: "pMember", memo: "宿", amount: 9000, projectId: "trip" }]);
   });
 
   it("支払いを削除できる", async () => {
@@ -329,6 +352,14 @@ describe("restorePayment", () => {
     await deletePayment("trip", "pay1");
     await restorePayment("trip", deleted);
     expect(db.payments).toEqual([expect.objectContaining({ id: "pay1", amount: 9000, payerId: "pMember" })]);
+  });
+
+  it("メンバーでない人は元に戻せない", async () => {
+    const deleted = { ...db.payments[0] };
+    await deletePayment("trip", "pay1");
+    loginAs("outsider");
+    expect(await restorePayment("trip", deleted)).toEqual({ error: "このプロジェクトのメンバーではありません" });
+    expect(db.payments).toHaveLength(0);
   });
 
   it("同じIDの支払いがまだあるときは二重に作らない", async () => {
@@ -419,6 +450,12 @@ describe("日程調整との関係", () => {
       form([["title", "沖縄旅行"], ["dateMode", "fixed"], ["startDate", "2026-12-01"], ["endDate", "2026-12-20"]])
     );
     expect(db.projects[0]).toMatchObject({ startDate: "2026-12-01", endDate: "2026-12-20", days: null, rangeStart: null, rangeEnd: null, tentativeStart: null });
+  });
+
+  it("まだ答えていない人が自分で抜けても、残りの全員が ○ なら日程が確定する", async () => {
+    loginAs("quiet");
+    expect(await leaveProject("trip")).toEqual({ ok: true });
+    expect(db.projects[0]).toMatchObject({ startDate: "2026-11-14", endDate: "2026-11-16", tentativeStart: null });
   });
 
   it("まだ答えていない人を外すと、残りの全員が ○ なので日程が確定する", async () => {
@@ -555,6 +592,18 @@ describe("leaveProject（自分で抜ける）", () => {
 });
 
 describe("deleteProject", () => {
+  it("幹事だけが削除できる", async () => {
+    expect(await deleteProject("trip")).toEqual({ error: "この操作ができるのは幹事だけです" });
+    // ほかのプロジェクトの幹事でも削除できない
+    loginAs("outsider");
+    expect(await deleteProject("trip")).toEqual({ error: "このプロジェクトのメンバーではありません" });
+    expect(db.projects.map((p) => p.id)).toEqual(["trip", "other"]);
+
+    loginAs("owner");
+    expect(await deleteProject("trip")).toEqual({ ok: true });
+    expect(db.projects.map((p) => p.id)).toEqual(["other"]);
+  });
+
   it("ゲストの幹事が削除すると、このブラウザのログイン状態も消える", async () => {
     db.participants.push({ id: "pGuestOwner", name: "さくら", projectId: "trip", userId: null, isOwner: true, retired: false, guestCodeHash: hashGuestCode("K7QM3XRP4N") });
     guestCookies.set(guestCookieName("trip"), "K7QM3XRP4N");

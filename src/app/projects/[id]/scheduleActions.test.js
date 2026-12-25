@@ -223,6 +223,29 @@ describe("3. ○× で答えて、全員 ○ なら確定する", () => {
     expect((await answerTentative("trip", "yes")).error).toContain("仮決定の日程がありません");
   });
 
+  it("幹事以外は、仮決定の取り消しも、確定した日程の選び直しもできない", async () => {
+    const ownerOnly = { error: "この操作ができるのは幹事だけです" };
+    loginAs("member");
+    expect(await cancelTentative("trip")).toEqual(ownerOnly);
+    expect(trip().tentativeStart).toBe("2026-11-14");
+
+    await answerTentative("trip", "yes");
+    loginAs("third");
+    await answerTentative("trip", "yes");
+    expect(await reopenSchedule("trip")).toEqual(ownerOnly);
+    expect(trip()).toMatchObject({ startDate: "2026-11-14", endDate: "2026-11-16" });
+  });
+
+  it("前の答えが残っていても、仮決定すると消えて、全員に答え直してもらう", async () => {
+    // 仮決定だけが消えて、答えが残っている状態（本来は一緒に消える）
+    trip().tentativeStart = null;
+    db.participants.forEach((p) => (p.tentativeAnswer = "yes"));
+    loginAs("owner");
+    await proposeSchedule("trip", "2026-11-21");
+    expect(trip()).toMatchObject({ tentativeStart: "2026-11-21", startDate: "" });
+    expect(db.participants.map((p) => p.tentativeAnswer)).toEqual(["yes", null, null]);
+  });
+
   it("確定したあと、幹事は日程を選び直せる（行ける日の提出は残る）", async () => {
     for (const user of ["member", "third"]) {
       loginAs(user);

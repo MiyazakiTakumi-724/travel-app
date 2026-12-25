@@ -108,6 +108,14 @@ describe("updateItineraryItem / deleteItineraryItem", () => {
     expect(db.items.map((i) => i.id)).toEqual(["x"]);
   });
 
+  it("メンバーでない人は編集・削除できない", async () => {
+    loginAs("outsider");
+    const notMember = { error: "このプロジェクトのメンバーではありません" };
+    expect(await updateItineraryItem("trip", "meet", "", "書き換え")).toEqual(notMember);
+    expect(await deleteItineraryItem("trip", "meet")).toEqual(notMember);
+    expect(db.items.find((i) => i.id === "meet")).toMatchObject({ time: "09:00", text: "京都駅集合" });
+  });
+
   it("ほかのプロジェクトの予定は編集・削除できない", async () => {
     await updateItineraryItem("trip", "x", "", "書き換え");
     await deleteItineraryItem("trip", "x");

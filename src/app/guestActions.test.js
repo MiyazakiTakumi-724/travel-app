@@ -316,14 +316,13 @@ describe("reissueGuestCode", () => {
   });
 
   it("IDの代わりに検索条件を送っても、ほかの人のコードは発行されない", async () => {
-    const before = db.participants.map((p) => p.guestCodeHash);
-    // ほかのプロジェクトの幹事が、Googleでログインして送ってきた
+    // Googleでログインしている別の幹事。ゲストの本人たちのコードを手に入れようとする
     session.current = { user: { id: "evil" } };
-    db.participants.unshift({ id: "pEvil", projectId: "trip", name: "よそ", userId: "evil", isOwner: true, retired: false, guestCodeHash: null });
-    expect(await reissueGuestCode({ not: "" }, { not: "pEvil" })).toEqual({ error: "このプロジェクトのメンバーではありません" });
-    // 自分のプロジェクトでも、参加者のIDは文字列だけ
-    expect((await reissueGuestCode("trip", { not: "pEvil" })).error).toBe("ゲストのメンバーが見つかりません");
-    db.participants.shift();
+    db.participants.unshift({ id: "pEvil", projectId: owner.projectId, name: "よそ", userId: "evil", isOwner: true, retired: false, guestCodeHash: null });
+    const before = db.participants.map((p) => p.guestCodeHash);
+
+    expect(await reissueGuestCode({ not: "" }, guest.id)).toEqual({ error: "このプロジェクトのメンバーではありません" });
+    expect(await reissueGuestCode(owner.projectId, { not: "pEvil" })).toEqual({ error: "ゲストのメンバーが見つかりません" });
     expect(db.participants.map((p) => p.guestCodeHash)).toEqual(before);
   });
 
