@@ -9,8 +9,7 @@ const nextConfig = {
       {
         source: "/:path*",
         headers: [
-          // ほかのサイトの枠（iframe）の中に表示させない（透明な枠を重ねてボタンを押させる攻撃を防ぐ）
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          // ほかのサイトの枠（iframe）の中に表示させない。スクリプトなどの制限（CSP）は src/proxy.js で付ける
           { key: "X-Frame-Options", value: "DENY" },
           // ファイルの種類をブラウザに推測させない
           { key: "X-Content-Type-Options", value: "nosniff" },
