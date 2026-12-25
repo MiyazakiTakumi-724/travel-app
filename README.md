@@ -218,8 +218,8 @@ GitHub に push すると、GitHub Actions で lint・テスト・ビルドが�
 
 Vercel と Neon を使っています。
 
-- Vercel の Build Command：`npx prisma migrate deploy && npm run build`
-- Vercel の環境変数：`DATABASE_URL`（Neon の接続文字列）、`AUTH_SECRET`、`AUTH_GOOGLE_ID`、`AUTH_GOOGLE_SECRET`
+- Vercel の Build Command は `vercel.json` に書いています。lint・テスト・ビルドのどれかが失敗すると公開を止め、前の版が動き続けます。マイグレーションは、すべて通ったあとに、本番のデプロイのときだけ適用します（プレビューのデプロイが本番のDBの構造を変えないように）。
+- Vercel の環境変数：`DATABASE_URL`（Neon の接続文字列。本番のDBは Production だけに設定し、Preview には入れない）、`AUTH_SECRET`、`AUTH_GOOGLE_ID`、`AUTH_GOOGLE_SECRET`
 - Google Cloud Console の承認済みリダイレクトURIに、`https://<公開URL>/api/auth/callback/google` を追加します。
 
 ## ディレクトリ構成
