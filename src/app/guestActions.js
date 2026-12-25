@@ -17,6 +17,7 @@ import {
 } from "@/lib/guestSession";
 import { parseNickname } from "@/lib/limits";
 import { requireParticipant } from "@/lib/actor";
+import { isId } from "@/lib/ids";
 import { parseProjectForm } from "@/lib/projectInput";
 import { newInviteToken } from "@/lib/invite";
 
@@ -83,7 +84,7 @@ export async function reissueGuestCode(projectId, participantId) {
   const { participant: me, error } = await requireParticipant(projectId);
   if (error) return error;
 
-  const target = await prisma.participant.findFirst({ where: { id: participantId, projectId } });
+  const target = isId(participantId) ? await prisma.participant.findFirst({ where: { id: participantId, projectId } }) : null;
   if (!target || target.userId || target.retired) return { error: "ゲストのメンバーが見つかりません" };
   const isSelf = target.id === me.id;
   if (!isSelf && !me.isOwner) return { error: "コードを発行し直せるのは、本人か幹事だけです" };

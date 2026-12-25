@@ -7,7 +7,8 @@ import { requireParticipant } from "@/lib/actor";
 import { isValidTime } from "@/lib/itinerary";
 import { isWithinLength, LIMITS } from "@/lib/limits";
 import { daysBetween } from "@/lib/dates";
-import { isRestorableId, parseRestoredDate } from "@/lib/restore";
+import { isId } from "@/lib/ids";
+import { parseRestoredDate } from "@/lib/restore";
 
 // 旅行の予定（日ごとのメモ）。メンバーなら誰でも追加・編集・削除できる
 
@@ -48,6 +49,7 @@ export async function addItineraryItem(projectId, dayIndex, time, text) {
 export async function updateItineraryItem(projectId, itemId, time, text) {
   const { error } = await requireMember(projectId);
   if (error) return error;
+  if (!isId(itemId)) return INVALID_INPUT;
 
   const itemError = checkItem(clean(time), clean(text));
   if (itemError) return itemError;
@@ -67,7 +69,7 @@ export async function restoreItineraryItem(projectId, item) {
 
   const createdAt = parseRestoredDate(item?.createdAt);
   const dayIndex = item?.dayIndex;
-  if (!isRestorableId(item?.id) || !Number.isInteger(dayIndex) || dayIndex < 1 || dayIndex > tripLength(project) || createdAt === null) {
+  if (!isId(item?.id) || !Number.isInteger(dayIndex) || dayIndex < 1 || dayIndex > tripLength(project) || createdAt === null) {
     return INVALID_INPUT;
   }
   const itemError = checkItem(clean(item.time), clean(item.text));
@@ -86,6 +88,7 @@ export async function restoreItineraryItem(projectId, item) {
 export async function deleteItineraryItem(projectId, itemId) {
   const { error } = await requireMember(projectId);
   if (error) return error;
+  if (!isId(itemId)) return INVALID_INPUT;
 
   await prisma.itineraryItem.deleteMany({ where: { id: itemId, projectId } });
   revalidatePath(`/projects/${projectId}`);

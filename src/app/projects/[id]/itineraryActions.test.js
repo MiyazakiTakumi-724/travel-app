@@ -115,6 +115,16 @@ describe("updateItineraryItem / deleteItineraryItem", () => {
   });
 });
 
+describe("IDの代わりに検索条件などを送られたとき", () => {
+  it("予定のIDがおかしいときは、編集も削除もしない", async () => {
+    for (const id of [{ not: "" }, { in: ["x"] }, ["x"], undefined, null, "", 1]) {
+      expect(await updateItineraryItem("trip", id, "", "書き換え")).toEqual({ error: "入力内容を確認してください" });
+      expect(await deleteItineraryItem("trip", id)).toEqual({ error: "入力内容を確認してください" });
+    }
+    expect(db.items.map((i) => i.text)).toEqual(["別の旅行の予定"]);
+  });
+});
+
 describe("restoreItineraryItem（削除の取り消し）", () => {
   const item = { id: "it1", dayIndex: 2, time: "09:00", text: "美ら海水族館", createdAt: "2026-11-01T00:00:00.000Z" };
 

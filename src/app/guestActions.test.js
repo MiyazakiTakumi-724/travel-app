@@ -24,9 +24,14 @@ vi.mock("next/navigation", () => ({
 const db = {};
 vi.mock("@/lib/prisma", () => {
   const matches = (row, where = {}) =>
-    Object.entries(where).every(([key, cond]) =>
-      cond && typeof cond === "object" && "gte" in cond ? row[key] >= cond.gte : cond && typeof cond === "object" && "lt" in cond ? row[key] < cond.lt : row[key] === cond
-    );
+    Object.entries(where).every(([key, cond]) => {
+      if (cond && typeof cond === "object") {
+        if ("gte" in cond) return row[key] >= cond.gte;
+        if ("lt" in cond) return row[key] < cond.lt;
+        if ("not" in cond) return row[key] !== cond.not;
+      }
+      return row[key] === cond;
+    });
   let seq = 0;
   const prisma = {
     project: {
@@ -294,6 +299,18 @@ describe("reissueGuestCode", () => {
 
   it("幹事でないゲストは、ほかの人のコードを発行し直せない", async () => {
     expect((await reissueGuestCode(owner.projectId, owner.id)).error).toBeDefined();
+  });
+
+  it("IDの代わりに検索条件を送っても、ほかの人のコードは発行されない", async () => {
+    const before = db.participants.map((p) => p.guestCodeHash);
+    // ほかのプロジェクトの幹事が、Googleでログインして送ってきた
+    session.current = { user: { id: "evil" } };
+    db.participants.unshift({ id: "pEvil", projectId: "trip", name: "よそ", userId: "evil", isOwner: true, retired: false, guestCodeHash: null });
+    expect(await reissueGuestCode({ not: "" }, { not: "pEvil" })).toEqual({ error: "このプロジェクトのメンバーではありません" });
+    // 自分のプロジェクトでも、参加者のIDは文字列だけ
+    expect((await reissueGuestCode("trip", { not: "pEvil" })).error).toBe("ゲストのメンバーが見つかりません");
+    db.participants.shift();
+    expect(db.participants.map((p) => p.guestCodeHash)).toEqual(before);
   });
 
   it("退会済みのメンバーには復帰用コードを発行できない", async () => {

@@ -275,6 +275,53 @@ describe("editPayment / deletePayment", () => {
   });
 });
 
+// Server Action の引数は、ブラウザから文字列以外も送れる。Prisma の検索条件（{ not: "" } など）をIDの代わりに
+// 送られても、ほかの人のデータに届かないことを確かめる
+describe("IDの代わりに検索条件などを送られたとき", () => {
+  const BAD_IDS = [{ not: "" }, { in: ["trip", "other"] }, ["trip"], undefined, null, "", 1];
+  const payment = () => form([["payerId", "pOther"], ["memo", "書き換え"], ["amount", "1"]]);
+  const snapshot = () => JSON.stringify(db);
+
+  // outsider は「別の旅行」の幹事。自分の参加している分をきっかけに、沖縄旅行のデータに触れないようにする
+  it.each([
+    ["editProject", (id) => editProject(id, form([["title", "乗っ取り"]]))],
+    ["removeParticipant", (id) => removeParticipant(id, "pQuiet")],
+    ["makeOrganizer", (id) => makeOrganizer(id, "pQuiet")],
+    ["stepDownOrganizer", (id) => stepDownOrganizer(id)],
+    ["leaveProject", (id) => leaveProject(id)],
+    ["resetInviteLink", (id) => resetInviteLink(id)],
+    ["deleteProject", (id) => deleteProject(id)],
+    ["addPayment", (id) => addPayment(id, payment())],
+    ["editPayment", (id) => editPayment(id, "pay1", payment())],
+    ["restorePayment", (id) => restorePayment(id, { id: "pay2", payerId: "pOther", memo: "", amount: 1 })],
+    ["deletePayment", (id) => deletePayment(id, "pay1")],
+  ])("%s は、おかしなプロジェクトIDを受け付けない", async (_name, run) => {
+    loginAs("outsider");
+    const before = snapshot();
+    for (const id of BAD_IDS) expect(await run(id)).toEqual({ error: "このプロジェクトのメンバーではありません" });
+    expect(snapshot()).toBe(before);
+  });
+
+  it("支払いのIDがおかしいときは、編集も削除もしない", async () => {
+    const before = snapshot();
+    for (const id of BAD_IDS) {
+      expect(await editPayment("trip", id, form([["payerId", "pMember"], ["amount", "1"]]))).toEqual({ error: "入力内容を確認してください" });
+      expect(await deletePayment("trip", id)).toEqual({ error: "入力内容を確認してください" });
+    }
+    expect(snapshot()).toBe(before);
+  });
+
+  it("メンバーのIDがおかしいときは、外すことも幹事にすることもできない", async () => {
+    loginAs("owner");
+    const before = snapshot();
+    for (const id of [{ not: "pOwner" }, ...BAD_IDS]) {
+      expect(await removeParticipant("trip", id)).toEqual({ error: "メンバーが見つかりません" });
+      expect(await makeOrganizer("trip", id)).toEqual({ error: "メンバーが見つかりません" });
+    }
+    expect(snapshot()).toBe(before);
+  });
+});
+
 describe("restorePayment", () => {
   it("削除した支払いを同じIDで作り直す", async () => {
     const deleted = { ...db.payments[0] };

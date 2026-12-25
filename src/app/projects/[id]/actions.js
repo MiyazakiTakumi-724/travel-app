@@ -10,9 +10,11 @@ import { parseProjectForm } from "@/lib/projectInput";
 import { confirmIfAllAgreed, resetAnswers } from "@/lib/scheduleServer";
 import { newInviteToken } from "@/lib/invite";
 import { clearGuestCookie } from "@/lib/guestSession";
-import { isRestorableId, parseRestoredDate } from "@/lib/restore";
+import { isId } from "@/lib/ids";
+import { parseRestoredDate } from "@/lib/restore";
 
 const INVALID_AMOUNT = { error: "金額は1円〜1,000万円の整数で入力してください" };
+const MEMBER_NOT_FOUND = { error: "メンバーが見つかりません" };
 const MEMO_TOO_LONG = { error: `支払い内容は${LIMITS.memo}文字以内で入力してください` };
 
 export async function editProject(projectId, formData) {
@@ -68,6 +70,7 @@ export async function removeParticipant(projectId, participantId) {
   const { error: actorError } = await requireOwner(projectId);
   if (actorError === OWNER_ONLY) return { error: "メンバーを外せるのは幹事だけです" };
   if (actorError) return actorError;
+  if (!isId(participantId)) return MEMBER_NOT_FOUND;
 
   let targetName = "";
   try {
@@ -76,7 +79,7 @@ export async function removeParticipant(projectId, participantId) {
         where: { id: participantId, projectId },
         include: { _count: { select: { payments: true } } },
       });
-      if (!participant) return { error: "メンバーが見つかりません" };
+      if (!participant) return MEMBER_NOT_FOUND;
       targetName = participant.name;
       if (participant.isOwner) return { error: "幹事は外せません。本人が「幹事をやめる」を押すと外せるようになります" };
       if (participant._count.payments > 0) {
@@ -107,9 +110,10 @@ export async function removeParticipant(projectId, participantId) {
 export async function makeOrganizer(projectId, participantId) {
   const { error: actorError } = await requireOwner(projectId);
   if (actorError) return actorError;
+  if (!isId(participantId)) return MEMBER_NOT_FOUND;
 
   const target = await prisma.participant.findFirst({ where: { id: participantId, projectId } });
-  if (!target || target.retired) return { error: "メンバーが見つかりません" };
+  if (!target || target.retired) return MEMBER_NOT_FOUND;
 
   await prisma.participant.update({ where: { id: target.id }, data: { isOwner: true } });
   revalidatePath(`/projects/${projectId}`);
@@ -221,6 +225,7 @@ export async function addPayment(projectId, formData) {
 export async function editPayment(projectId, paymentId, formData) {
   const { error: actorError } = await requireParticipant(projectId);
   if (actorError) return actorError;
+  if (!isId(paymentId)) return INVALID_INPUT;
 
   const payerId = formData.get("payerId")?.toString();
   const memo = formData.get("memo")?.toString().trim();
@@ -249,8 +254,8 @@ export async function restorePayment(projectId, payment) {
   const memo = payment?.memo ?? "";
   const createdAt = parseRestoredDate(payment?.createdAt);
   if (
-    !isRestorableId(payment?.id) ||
-    typeof payment.payerId !== "string" ||
+    !isId(payment?.id) ||
+    !isId(payment.payerId) ||
     typeof memo !== "string" ||
     !isValidAmount(amount) ||
     !isWithinLength(memo, LIMITS.memo) ||
@@ -282,6 +287,7 @@ export async function restorePayment(projectId, payment) {
 export async function deletePayment(projectId, paymentId) {
   const { error: actorError } = await requireParticipant(projectId);
   if (actorError) return actorError;
+  if (!isId(paymentId)) return INVALID_INPUT;
 
   await prisma.payment.deleteMany({
     where: { id: paymentId, projectId },
