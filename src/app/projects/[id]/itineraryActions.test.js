@@ -32,7 +32,11 @@ vi.mock("@/lib/prisma", () => {
       itineraryItem: {
         create: async ({ data }) => db.items.push({ id: `item-${++seq}`, ...data }),
         findUnique: async ({ where }) => db.items.find((row) => row.id === where.id) ?? null,
-        updateMany: async ({ where, data }) => db.items.filter((row) => matches(row, where)).forEach((row) => Object.assign(row, data)),
+        updateMany: async ({ where, data }) => {
+          const matched = db.items.filter((row) => matches(row, where));
+          matched.forEach((row) => Object.assign(row, data));
+          return { count: matched.length };
+        },
         deleteMany: async ({ where }) => {
           db.items = db.items.filter((row) => !matches(row, where));
         },
@@ -114,6 +118,14 @@ describe("updateItineraryItem / deleteItineraryItem", () => {
     expect(await updateItineraryItem("trip", "meet", "", "書き換え")).toEqual(notMember);
     expect(await deleteItineraryItem("trip", "meet")).toEqual(notMember);
     expect(db.items.find((i) => i.id === "meet")).toMatchObject({ time: "09:00", text: "京都駅集合" });
+  });
+
+  it("ほかのメンバーが先に削除した予定を編集したら、保存できなかったことを知らせ、一覧を最新にする", async () => {
+    const { revalidatePath } = await import("next/cache");
+    await deleteItineraryItem("trip", "meet");
+    revalidatePath.mockClear();
+    expect((await updateItineraryItem("trip", "meet", "", "書き換え")).error).toContain("すでに削除されています");
+    expect(revalidatePath).toHaveBeenCalledWith("/projects/trip");
   });
 
   it("ほかのプロジェクトの予定は編集・削除できない", async () => {

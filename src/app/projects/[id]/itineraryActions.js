@@ -54,11 +54,13 @@ export async function updateItineraryItem(projectId, itemId, time, text) {
   const itemError = checkItem(clean(time), clean(text));
   if (itemError) return itemError;
 
-  await prisma.itineraryItem.updateMany({
+  const { count } = await prisma.itineraryItem.updateMany({
     where: { id: itemId, projectId },
     data: { time: clean(time), text: clean(text) },
   });
+  // 保存できなかったときも、消えた予定が一覧に残らないように読み直す
   revalidatePath(`/projects/${projectId}`);
+  if (count === 0) return { error: "この予定はすでに削除されています。保存できませんでした" };
   return { ok: true };
 }
 

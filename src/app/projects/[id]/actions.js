@@ -233,12 +233,14 @@ export async function editPayment(projectId, paymentId, formData) {
   if (!isWithinLength(memo, LIMITS.memo)) return MEMO_TOO_LONG;
   if ((await filterParticipantIds(projectId, [payerId])).length === 0) return INVALID_INPUT;
 
-  await prisma.payment.updateMany({
+  const { count } = await prisma.payment.updateMany({
     where: { id: paymentId, projectId },
     data: { payerId, memo, amount },
   });
 
+  // 保存できなかったときも、消えた支払いが一覧に残らないように読み直す
   revalidatePath(`/projects/${projectId}`);
+  if (count === 0) return { error: "この支払いはすでに削除されています。保存できませんでした" };
   return { ok: true };
 }
 

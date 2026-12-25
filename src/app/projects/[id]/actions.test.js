@@ -66,7 +66,9 @@ vi.mock("@/lib/prisma", () => {
         data.forEach((row, index) => db.payments.push({ id: `new-${index}`, ...row }));
       },
       updateMany: async ({ where, data }) => {
-        db.payments.filter((p) => matches(p, where)).forEach((p) => Object.assign(p, data));
+        const matched = db.payments.filter((p) => matches(p, where));
+        matched.forEach((p) => Object.assign(p, data));
+        return { count: matched.length };
       },
       deleteMany: async ({ where }) => {
         db.payments = db.payments.filter((p) => !matches(p, where));
@@ -278,6 +280,15 @@ describe("editPayment / deletePayment", () => {
     loginAs(null);
     expect(await editPayment("trip", "pay1", edited())).toEqual({ error: "ログインし直してください" });
     expect(db.payments[0]).toMatchObject({ memo: "宿", amount: 9000 });
+  });
+
+  it("ほかのメンバーが先に削除した支払いを編集したら、保存できなかったことを知らせ、一覧を最新にする", async () => {
+    const { revalidatePath } = await import("next/cache");
+    await deletePayment("trip", "pay1");
+    revalidatePath.mockClear();
+    expect((await editPayment("trip", "pay1", edited())).error).toContain("すでに削除されています");
+    expect(db.payments).toHaveLength(0);
+    expect(revalidatePath).toHaveBeenCalledWith("/projects/trip");
   });
 
   it("自分のプロジェクトを通して、ほかのプロジェクトの支払いを編集・削除することはできない", async () => {
