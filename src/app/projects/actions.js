@@ -9,6 +9,7 @@ import { parseNickname } from "@/lib/limits";
 import { parseProjectForm } from "@/lib/projectInput";
 import { newInviteToken } from "@/lib/invite";
 import { clearAllGuestCookies } from "@/lib/guestSession";
+import { lockProjectsOfUser } from "@/lib/projectTx";
 import { confirmIfAllAgreed } from "@/lib/scheduleServer";
 
 export async function setNickname(formData) {
@@ -70,6 +71,7 @@ export async function deleteAccount() {
   const userId = session.user.id;
 
   const remainingProjectIds = await prisma.$transaction(async (tx) => {
+    await lockProjectsOfUser(tx, userId);
     const participations = await tx.participant.findMany({
       where: { userId },
       include: {

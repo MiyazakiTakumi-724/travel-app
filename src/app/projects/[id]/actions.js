@@ -4,9 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { isValidAmount, isWithinLength, LIMITS } from "@/lib/limits";
 
-import { filterParticipantIds, INVALID_INPUT, NOT_MEMBER, OWNER_ONLY } from "@/lib/access";
+import { filterParticipantIds, INVALID_INPUT, OWNER_ONLY } from "@/lib/access";
 import { requireOwner, requireParticipant } from "@/lib/actor";
 import { parseProjectForm } from "@/lib/projectInput";
+import { withProjectTx } from "@/lib/projectTx";
 import { confirmIfAllAgreed, resetAnswers } from "@/lib/scheduleServer";
 import { newInviteToken } from "@/lib/invite";
 import { clearGuestCookie } from "@/lib/guestSession";
@@ -18,17 +19,14 @@ const MEMBER_NOT_FOUND = { error: "メンバーが見つかりません" };
 const MEMO_TOO_LONG = { error: `支払い内容は${LIMITS.memo}文字以内で入力してください` };
 
 export async function editProject(projectId, formData) {
-  const { error: actorError } = await requireOwner(projectId);
+  const { participant: actor, error: actorError } = await requireOwner(projectId);
   if (actorError) return actorError;
 
   const { data, error } = parseProjectForm(formData);
   if (error) return { error };
 
-  const txResult = await prisma.$transaction(async (tx) => {
+  const txResult = await withProjectTx(projectId, actor.id, { ownerOnly: true }, async (tx, before) => {
     // 日程調整の条件が変わったら、仮決定と ○× をやり直す。期間が変わったら、行ける日の提出もやり直す
-    const before = await tx.project.findUnique({ where: { id: projectId } });
-    if (!before) return NOT_MEMBER;
-
     const isFixedMode = data.rangeStart === undefined;
     if (isFixedMode && (before.rangeStart || before.rangeEnd)) {
       data.rangeStart = null;
@@ -67,14 +65,14 @@ export async function editProject(projectId, formData) {
 
 // 幹事がメンバーを外す。支払い記録が残っている人は、記録が消えたり精算額が変わったりしないよう外せない
 export async function removeParticipant(projectId, participantId) {
-  const { error: actorError } = await requireOwner(projectId);
+  const { participant: actor, error: actorError } = await requireOwner(projectId);
   if (actorError === OWNER_ONLY) return { error: "メンバーを外せるのは幹事だけです" };
   if (actorError) return actorError;
   if (!isId(participantId)) return MEMBER_NOT_FOUND;
 
   let targetName = "";
   try {
-    const txResult = await prisma.$transaction(async (tx) => {
+    const txResult = await withProjectTx(projectId, actor.id, { ownerOnly: true }, async (tx) => {
       const participant = await tx.participant.findFirst({
         where: { id: participantId, projectId },
         include: { _count: { select: { payments: true } } },
@@ -108,28 +106,28 @@ export async function removeParticipant(projectId, participantId) {
 // 幹事が、ほかのメンバーを幹事にする。幹事は、編集・削除・仮決定・メンバーを外す・コードの再発行ができる。
 // 幹事が複数いれば、1人が復帰用コードをなくしても、ほかの幹事が発行し直せる
 export async function makeOrganizer(projectId, participantId) {
-  const { error: actorError } = await requireOwner(projectId);
+  const { participant: actor, error: actorError } = await requireOwner(projectId);
   if (actorError) return actorError;
-  if (!isId(participantId)) return MEMBER_NOT_FOUND;
 
-  const target = await prisma.participant.findFirst({ where: { id: participantId, projectId } });
-  if (!target || target.retired) return MEMBER_NOT_FOUND;
+  const txResult = await withProjectTx(projectId, actor.id, { ownerOnly: true }, async (tx, project) => {
+    const target = project.participants.find((p) => p.id === participantId && !p.retired);
+    if (!target) return MEMBER_NOT_FOUND;
+    await tx.participant.update({ where: { id: target.id }, data: { isOwner: true } });
+    return { ok: true };
+  });
+  if (txResult.error) return txResult;
 
-  await prisma.participant.update({ where: { id: target.id }, data: { isOwner: true } });
   revalidatePath(`/projects/${projectId}`);
   return { ok: true };
 }
 
 // 自分が幹事をやめる（ほかに幹事がいるときだけ。幹事がいなくなるとプロジェクトを動かせなくなるため）
 export async function stepDownOrganizer(projectId) {
-  const { participant: me, error: actorError } = await requireOwner(projectId);
+  const { participant: actor, error: actorError } = await requireOwner(projectId);
   if (actorError) return actorError;
 
-  const txResult = await prisma.$transaction(async (tx) => {
-    const otherOrganizers = await tx.participant.count({
-      where: { projectId, isOwner: true, retired: false, id: { not: me.id } },
-    });
-    if (otherOrganizers === 0) {
+  const txResult = await withProjectTx(projectId, actor.id, { ownerOnly: true }, async (tx, project, me) => {
+    if (!project.participants.some((p) => p.isOwner && !p.retired && p.id !== me.id)) {
       return { error: "ほかに幹事がいないため、やめられません。先にほかのメンバーを幹事にしてください" };
     }
 
@@ -144,20 +142,19 @@ export async function stepDownOrganizer(projectId) {
 
 // 自分でプロジェクトを抜ける。支払いの記録がある人は、精算の金額が変わらないよう抜けられない
 export async function leaveProject(projectId) {
-  const { participant: me, isGuest, error: actorError } = await requireParticipant(projectId);
+  const { participant: actor, isGuest, error: actorError } = await requireParticipant(projectId);
   if (actorError) return actorError;
 
   const paymentError = { error: "あなたの支払い記録があるため抜けられません。先に支払いを編集するか削除してください" };
   try {
-    const txResult = await prisma.$transaction(async (tx) => {
+    const txResult = await withProjectTx(projectId, actor.id, {}, async (tx, project, me) => {
       if ((await tx.payment.count({ where: { payerId: me.id } })) > 0) return paymentError;
 
-      const others = (await tx.participant.findMany({ where: { projectId, retired: false } })).filter((p) => p.id !== me.id);
+      const others = project.participants.filter((p) => !p.retired && p.id !== me.id);
       if (others.length === 0) {
         return { error: "メンバーがあなただけなので抜けられません。使わなければ、プロジェクトを削除してください" };
       }
-      const currentMe = await tx.participant.findUnique({ where: { id: me.id } });
-      if (currentMe?.isOwner && !others.some((p) => p.isOwner)) {
+      if (me.isOwner && !others.some((p) => p.isOwner)) {
         return { error: "ほかに幹事がいないため抜けられません。先にほかのメンバーを幹事にしてください" };
       }
 

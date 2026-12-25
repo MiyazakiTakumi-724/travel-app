@@ -50,6 +50,8 @@ vi.mock("@/lib/prisma", () => {
     participant: table("participants"),
     availableDay: table("availableDays"),
     $transaction: async (run) => run(prisma),
+    // 行のロック。同時に動く処理はないので何もしない（同時の動きは race.db.test.js で確かめる）
+    $queryRaw: async () => [],
   };
   return { prisma };
 });

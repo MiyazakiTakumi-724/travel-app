@@ -9,6 +9,20 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # 本物のDBを使うテスト用。接続先は src/test/databaseUrl.mjs の既定値に合わせる
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: travelproj
+          POSTGRES_PASSWORD: travelproj
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U travelproj"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
     steps:
       - uses: actions/checkout@v4
 
@@ -25,6 +39,10 @@ jobs:
 
       - name: Test
         run: npm test
+
+      # 同時に操作したときの動きなど、DB の偽物では確かめられないこと
+      - name: Test (PostgreSQL)
+        run: npm run test:db
 
       # DB やログインの設定がなくてもビルドできる
       - name: Build

@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
@@ -9,6 +9,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.js"],
+    // 本物のDBを使うテストは npm run test:db で実行する
+    exclude: [...configDefaults.exclude, "src/**/*.db.test.js"],
     // 復帰用コードなどのハッシュに使う鍵（テスト用の値）
     env: { AUTH_SECRET: "test-secret" },
   },

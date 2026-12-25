@@ -8,11 +8,10 @@ import { prisma } from "@/lib/prisma";
 import { CLAIM_COOKIE_OPTIONS, claimCookieName } from "@/lib/guestCode";
 import {
   clearGuestCookie,
-  isRateLimited,
   issueGuestCode,
-  recordRateLimit,
   setGuestCookie,
   signInWithGuestCode,
+  takeRateLimit,
   withUniqueGuestCode,
 } from "@/lib/guestSession";
 import { parseNickname } from "@/lib/limits";
@@ -32,14 +31,13 @@ export async function joinAsGuest(inviteToken, formData) {
   const project = await prisma.project.findUnique({ where: { inviteToken: String(inviteToken) } });
   if (!project) return { error: "招待リンクが見つかりません。新しいリンクをもらってください" };
 
-  if (await isRateLimited("guest-join")) {
+  if (!(await takeRateLimit("guest-join"))) {
     return { error: "短い時間に参加が集中したため、しばらく参加できません。1時間ほど待ってからお試しください" };
   }
 
   const { code } = await withUniqueGuestCode((guestCodeHash) =>
     prisma.participant.create({ data: { projectId: project.id, name: nickname, guestCodeHash } })
   );
-  await recordRateLimit("guest-join");
   await setGuestCookie(project.id, code);
   redirect(`/projects/${project.id}/welcome?joined=1`);
 }
@@ -53,7 +51,7 @@ export async function createGuestProject(formData) {
   if (error) return { error };
 
   // だれでも作れるので、同じ端末から短い時間にたくさん作れないようにする
-  if (await isRateLimited("guest-create")) {
+  if (!(await takeRateLimit("guest-create"))) {
     return { error: "短い時間にたくさんのプロジェクトが作られたため、しばらく作れません。1時間ほど待ってからお試しください" };
   }
 
@@ -67,7 +65,6 @@ export async function createGuestProject(formData) {
       include: { participants: true },
     })
   );
-  await recordRateLimit("guest-create");
   await setGuestCookie(project.id, code);
   redirect(`/projects/${project.id}/welcome?created=1`);
 }

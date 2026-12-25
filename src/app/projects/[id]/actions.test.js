@@ -39,7 +39,6 @@ vi.mock("@/lib/prisma", () => {
     participant: {
       findUnique: async ({ where }) => db.participants.find((p) => matches(p, where)) ?? null,
       findMany: async ({ where }) => db.participants.filter((p) => matches(p, where)),
-      count: async ({ where }) => db.participants.filter((p) => matches(p, where)).length,
       update: async ({ where, data }) => Object.assign(db.participants.find((p) => p.id === where.id), data),
       findFirst: async ({ where, include }) => {
         const participant = db.participants.find((p) => matches(p, where));
@@ -96,6 +95,8 @@ vi.mock("@/lib/prisma", () => {
       },
     },
     $transaction: async (run) => run(prisma),
+    // 行のロック。同時に動く処理はないので何もしない（同時の動きは race.db.test.js で確かめる）
+    $queryRaw: async () => [],
   };
   return { prisma };
 });

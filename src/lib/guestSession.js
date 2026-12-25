@@ -34,18 +34,27 @@ async function rateLimitKey(kind) {
   return keyedHash("rate-limit", `${kind}:${ip}`);
 }
 
-// 制限を超えていれば true
-export async function isRateLimited(kind) {
+// 1回分を使う。制限を超えていれば null、使えたら記録のID（releaseRateLimit で取り消せる）を返す。
+// 数えてから記録すると、同時に送られたときに全部が「まだ0回」と数えて通ってしまう。
+// 先に記録してから数えれば、先に記録を済ませた分が必ず数に入るので、同時でも上限を超えて通ることはない
+export async function takeRateLimit(kind) {
   const { windowMs, max } = RATE_LIMITS[kind];
   const key = await rateLimitKey(kind);
+  const { id } = await prisma.guestCodeAttempt.create({ data: { key } });
   const since = new Date(Date.now() - windowMs);
-  return (await prisma.guestCodeAttempt.count({ where: { key, createdAt: { gte: since } } })) >= max;
+  if ((await prisma.guestCodeAttempt.count({ where: { key, createdAt: { gte: since } } })) > max) {
+    // 断った分は残さない（待っているあいだに試しても、待ち時間が延びないように）
+    await releaseRateLimit(id);
+    return null;
+  }
+  // 古い記録はついでに消す
+  await prisma.guestCodeAttempt.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - KEEP_RECORDS_MS) } } });
+  return id;
 }
 
-// 1回分を記録する（古い記録はついでに消す）
-export async function recordRateLimit(kind) {
-  await prisma.guestCodeAttempt.create({ data: { key: await rateLimitKey(kind) } });
-  await prisma.guestCodeAttempt.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - KEEP_RECORDS_MS) } } });
+// 使った1回分を取り消す
+export async function releaseRateLimit(id) {
+  await prisma.guestCodeAttempt.deleteMany({ where: { id } });
 }
 
 // 50ビットの復帰用コードを作って処理を実行する。万が一ハッシュが衝突したら作り直す
@@ -153,17 +162,17 @@ export async function listBrowserGuestProjects({ exceptProjectIds = [] } = {}) {
 
 // 復帰用コードを確かめる。正しければプロジェクトのIDと、Cookie に入れる値を返す（Cookie はまだ保存しない）
 export async function verifyGuestCode(rawCode) {
-  if (await isRateLimited("guest-code")) {
+  const attemptId = await takeRateLimit("guest-code");
+  if (!attemptId) {
     return { error: "コードの入力を何度も間違えたため、しばらく受け付けられません。15分ほど待ってからお試しください" };
   }
 
   const code = normalizeGuestCode(rawCode);
   const participant = await findParticipantByGuestCode(code);
-  if (!participant) {
-    await recordRateLimit("guest-code");
-    return { error: "コードが見つかりません。入力した文字を確かめてください" };
-  }
+  if (!participant) return { error: "コードが見つかりません。入力した文字を確かめてください" };
 
+  // 制限するのは入力ミスだけ。正しいコードは回数に入れない
+  await releaseRateLimit(attemptId);
   return { ok: true, projectId: participant.projectId, code };
 }
 

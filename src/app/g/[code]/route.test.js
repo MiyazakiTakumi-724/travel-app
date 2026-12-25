@@ -23,7 +23,11 @@ vi.mock("@/lib/prisma", () => {
       },
       guestCodeAttempt: {
         count: async ({ where }) => db.attempts.filter((a) => matches(a, where)).length,
-        create: async ({ data }) => db.attempts.push({ createdAt: new Date(), ...data }),
+        create: async ({ data }) => {
+          const row = { id: `attempt-${db.attempts.length + 1}`, createdAt: new Date(), ...data };
+          db.attempts.push(row);
+          return row;
+        },
         deleteMany: async ({ where }) => {
           db.attempts = db.attempts.filter((a) => !matches(a, where));
         },
@@ -52,6 +56,8 @@ describe("GET /g/[code]", () => {
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe("https://example.com/projects/trip");
     expect(res.cookies.get(guestCookieName("trip"))?.value).toBe("K7QM3XRP4N");
+    // 正しいコードは、入力ミスの回数に入れない
+    expect(db.attempts).toHaveLength(0);
   });
 
   it("無効なコードならエラー付きトップへリダイレクトし、試行を記録する", async () => {

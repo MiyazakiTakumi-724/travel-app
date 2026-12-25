@@ -85,7 +85,11 @@ vi.mock("@/lib/prisma", () => {
       },
       guestCodeAttempt: {
         count: async ({ where }) => db.attempts.filter((a) => matches(a, where)).length,
-        create: async ({ data }) => db.attempts.push({ createdAt: new Date(), ...data }),
+        create: async ({ data }) => {
+          const row = { id: `attempt-${++seq}`, createdAt: new Date(), ...data };
+          db.attempts.push(row);
+          return row;
+        },
         deleteMany: async ({ where }) => {
           db.attempts = db.attempts.filter((a) => !matches(a, where));
         },
@@ -214,6 +218,16 @@ describe("enterGuestCode", () => {
     expect((await enterGuestCode(form({ code }))).error).toContain("しばらく受け付けられません");
 
     requestHeaders.set("x-forwarded-for", "198.51.100.7");
+    await expect(enterGuestCode(form({ code }))).rejects.toMatchObject({ path: "/projects/trip" });
+  });
+
+  it("待っているあいだに試しても待ち時間は延びず、15分たてばまた使える", async () => {
+    for (let i = 0; i < 15; i++) await enterGuestCode(form({ code: "AAAAA-BBBBB" }));
+    const misses = db.attempts.filter((a) => a.createdAt > new Date(Date.now() - 60_000));
+    // 参加したときの1回と、受け付けた入力ミス10回だけが残る
+    expect(misses).toHaveLength(11);
+
+    misses.forEach((a) => (a.createdAt = new Date(Date.now() - 16 * 60 * 1000)));
     await expect(enterGuestCode(form({ code }))).rejects.toMatchObject({ path: "/projects/trip" });
   });
 
