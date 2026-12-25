@@ -212,7 +212,7 @@ GitHub に push すると、GitHub Actions で lint・テスト・ビルドが�
 
 ### マイグレーションを作るとき
 
-マイグレーションは、フォルダ名（先頭の日時）の順に適用されます。今あるフォルダ名は `20261201000000_…` まであるので、2026年12月2日より前に作るときは、`npx prisma migrate dev --create-only --name 〇〇` で作ったあと、フォルダ名の先頭をそれより後の日時に書き換えてから `npx prisma migrate dev` で適用してください。
+`npx prisma migrate dev --name 〇〇` で作ります。フォルダ名（先頭の日時）の順に適用されます。
 
 ## デプロイ
 
