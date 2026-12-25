@@ -31,5 +31,13 @@
     "eslint": "^9",
     "eslint-config-next": "^16.4.6",
     "vitest": "^5.1.1"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "^3.22.6"
+    },
+    "prisma": {
+      "mysql2": "^3.27.0"
+    }
   }
 }
