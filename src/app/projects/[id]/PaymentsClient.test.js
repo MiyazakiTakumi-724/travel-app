@@ -78,6 +78,32 @@ describe("精算に入れない支払い", () => {
   });
 });
 
+describe("100円単位にまるめる", () => {
+  const participants = [member("まさのり", { isOwner: true }), member("はなこ"), member("部長")];
+  const payments = [{ id: "a", payerId: "まさのり", memo: "食材", amount: 10000 }];
+
+  it("切り替えは幹事だけに出す", () => {
+    expect(render({ participants, payments })).toContain("100円単位にまるめる");
+    expect(render({ participants, payments }, "はなこ")).not.toContain("100円単位にまるめる");
+  });
+
+  it("オンなら、だれが差額をいくら持つかを、全員のレシートに出す", () => {
+    // 10,000円を3人で割り、2人が 3,333円 → 3,300円
+    for (const viewer of ["まさのり", "はなこ"]) {
+      const html = render({ participants, payments, roundTo100: true }, viewer);
+      expect(html).toContain("¥3,300");
+      expect(html).toContain("差額の66円は、いちばん多く払ったまさのりが持ちます");
+    }
+    expect(render({ participants, payments })).not.toContain("差額の");
+  });
+
+  it("画面の下に出る自分の金額も、レシートと同じ額になる", () => {
+    const html = render({ participants, payments, roundTo100: true });
+    expect(html).toContain("¥6,600");
+    expect(html).not.toContain("¥6,666");
+  });
+});
+
 describe("詳細割り勘", () => {
   const participants = [member("まさのり", { isOwner: true }), member("部長"), member("はなこ", { noAlcohol: true })];
   const beer = { id: "a", payerId: "まさのり", memo: "ビール", amount: 6000, alcohol: true, weights: { 部長: 200 } };

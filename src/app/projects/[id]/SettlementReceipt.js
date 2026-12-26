@@ -43,8 +43,16 @@ function TransferList({ transfers, nameOf }) {
 }
 
 // 精算タブ。計算の流れ（支払い → メンバーごとの内訳 → あなたの精算 → あなたの送金のしかた）を1枚のレシートで見せ、
-// ほかのメンバーの精算は、その下に折りたたんで置く
-export default function SettlementReceipt({ participants, payments, displayNames, currentParticipantId, onRecord }) {
+// ほかのメンバーの精算は、その下に折りたたんで置く。onToggleRound は幹事のときだけ渡す（100円単位の切り替えを出す）
+export default function SettlementReceipt({
+  participants,
+  payments,
+  displayNames,
+  currentParticipantId,
+  roundTo100,
+  onToggleRound,
+  onRecord,
+}) {
   if (payments.length === 0) {
     return (
       <div className="flex flex-col items-center gap-3 rounded-xl bg-paper px-6 py-10 text-center">
@@ -58,7 +66,7 @@ export default function SettlementReceipt({ participants, payments, displayNames
     );
   }
 
-  const summary = summarizeSettlement(participants, payments);
+  const summary = summarizeSettlement(participants, payments, { roundTo100 });
   const myBalance = summary.rows.find((row) => row.id === currentParticipantId)?.balance ?? 0;
   const myLabel = balanceLabel(myBalance, "あなた");
   const nameOf = (id) => `${displayNames.get(id)}${id === currentParticipantId ? "（あなた）" : ""}`;
@@ -134,6 +142,12 @@ export default function SettlementReceipt({ participants, payments, displayNames
               ))}
             </tbody>
           </table>
+          {summary.rounding && (
+            <p className="mt-2 text-[12px] leading-relaxed text-ink-muted wrap-anywhere">
+              収支と送金は100円単位にしています。差額の{summary.rounding.amount.toLocaleString("ja-JP")}円は、いちばん多く払った
+              {displayNames.get(summary.rounding.id)}が持ちます
+            </p>
+          )}
 
           <Divider />
           <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -156,6 +170,23 @@ export default function SettlementReceipt({ participants, payments, displayNames
           )}
         </div>
       </div>
+
+      {onToggleRound && (
+        <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl bg-paper px-4.5 py-3.5">
+          <input
+            type="checkbox"
+            checked={roundTo100}
+            onChange={(event) => onToggleRound(event.target.checked)}
+            className="mt-0.5 size-5 shrink-0 accent-primary"
+          />
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-[15px] font-bold">100円単位にまるめる</span>
+            <span className="phrase text-xs leading-relaxed text-ink-muted">
+              差額は、いちばん多く払った人が持ちます。この設定は幹事だけに出ています。
+            </span>
+          </span>
+        </label>
+      )}
 
       {/* ほかのメンバーの精算（最初は閉じておき、開くと1人ずつ見られる） */}
       {others.length > 0 && (

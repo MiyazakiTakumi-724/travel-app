@@ -115,6 +115,7 @@ const {
   resetInviteLink,
   restorePayment,
   setNoAlcohol,
+  setRoundTo100,
   setPaymentExcluded,
   stepDownOrganizer,
 } = await import("./actions");
@@ -327,6 +328,7 @@ describe("IDの代わりに検索条件などを送られたとき", () => {
     ["stepDownOrganizer", (id) => stepDownOrganizer(id)],
     ["leaveProject", (id) => leaveProject(id)],
     ["resetInviteLink", (id) => resetInviteLink(id)],
+    ["setRoundTo100", (id) => setRoundTo100(id, true)],
     ["deleteProject", (id) => deleteProject(id)],
     ["addPayment", (id) => addPayment(id, payment())],
     ["editPayment", (id) => editPayment(id, "pay1", payment())],
@@ -502,6 +504,28 @@ describe("restorePayment", () => {
       expect(await restorePayment("trip", payment)).toEqual({ error: "入力内容を確認してください" });
     }
     expect(db.payments).toHaveLength(0);
+  });
+});
+
+describe("setRoundTo100（100円単位にまるめる）", () => {
+  const trip = () => db.projects.find((p) => p.id === "trip");
+
+  it("幹事だけが切り替えられる", async () => {
+    expect(await setRoundTo100("trip", true)).toEqual({ error: "この操作ができるのは幹事だけです" });
+    expect(Boolean(trip().roundTo100)).toBe(false);
+    loginAs("owner");
+    expect(await setRoundTo100("trip", true)).toEqual({ ok: true });
+    expect(trip().roundTo100).toBe(true);
+    expect(await setRoundTo100("trip", false)).toEqual({ ok: true });
+    expect(trip().roundTo100).toBe(false);
+  });
+
+  it("オン・オフのほかの値は受け付けない", async () => {
+    loginAs("owner");
+    for (const value of ["true", 1, null, undefined, { set: true }]) {
+      expect(await setRoundTo100("trip", value)).toEqual({ error: "入力内容を確認してください" });
+    }
+    expect(Boolean(trip().roundTo100)).toBe(false);
   });
 });
 

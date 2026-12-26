@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { addPayment, deletePayment, deleteProject, editPayment, editProject, restorePayment, setPaymentExcluded } from "./actions";
+import { addPayment, deletePayment, deleteProject, editPayment, editProject, restorePayment, setPaymentExcluded, setRoundTo100 } from "./actions";
 import Modal, { ModalActions } from "@/components/Modal";
 import { useConfirm } from "@/components/ConfirmDialog";
 import ProjectFormFields from "@/components/ProjectFormFields";
@@ -193,6 +193,15 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
     });
   };
 
+  // 送金額を100円単位にまるめるか（幹事だけが切り替えられる）
+  const [roundTo100, applyOptimisticRound] = useOptimistic(Boolean(project.roundTo100));
+  const handleToggleRound = (next) => {
+    startTransition(async () => {
+      applyOptimisticRound(next);
+      await save(() => setRoundTo100(project.id, next));
+    });
+  };
+
   const closeEditProject = () => {
     setIsEditingProject(false);
     setEditProjectError("");
@@ -229,7 +238,7 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
   const activeMemberCount = project.participants.filter((p) => !p.retired).length;
   // 日程調整で自分がやること（行ける日の提出・仮決定・○×の回答）があれば、日程タブに印を付ける
   const scheduleTodo = myScheduleTodo(project, project.participants, currentParticipantId, isOwner);
-  const { balances } = calculateSettlements(project.participants, payments);
+  const { balances } = calculateSettlements(project.participants, payments, { roundTo100 });
 
   const myBalance = balances.get(currentParticipantId) ?? 0;
   // 支払い記録の絞り込み（支払った人で見る。複数人を選べ、だれも選ばなければ全員分）
@@ -393,6 +402,8 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
             payments={payments}
             displayNames={displayNames}
             currentParticipantId={currentParticipantId}
+            roundTo100={roundTo100}
+            onToggleRound={isOwner ? handleToggleRound : undefined}
             onRecord={() => setIsOpen(true)}
           />
         </section>

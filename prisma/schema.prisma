@@ -72,6 +72,8 @@ model Project {
   rangeEnd       String?
   // 幹事が仮決定した日程の開始日。全員が ○ と答えると startDate・endDate に確定する
   tentativeStart String?
+  // 送金額を100円単位にまるめるか（幹事だけが切り替えられる）
+  roundTo100     Boolean         @default(false)
   createdAt      DateTime        @default(now())
   participants   Participant[]
   payments       Payment[]

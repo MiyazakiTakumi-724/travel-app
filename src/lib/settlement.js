@@ -52,27 +52,50 @@ function splitShares(participants, allPayments) {
 
   const extraIds = [];
   // 多く払った順（同じ額なら参加した順）に、端数を1円ずつ割り当てる
-  const byPaid = participants
-    .map((p, index) => ({ id: p.id, index }))
-    .filter(({ index }) => numerators[index] % denominator !== 0n)
-    .sort((a, b) => paid.get(b.id) - paid.get(a.id) || a.index - b.index);
-  for (const { id } of byPaid) {
+  const byPaid = participants.map((p, index) => ({ id: p.id, index })).sort((a, b) => paid.get(b.id) - paid.get(a.id) || a.index - b.index);
+  for (const { id, index } of byPaid) {
     if (remainder === 0) break;
+    if (numerators[index] % denominator === 0n) continue;
     shares.set(id, shares.get(id) + 1);
     extraIds.push(id);
     remainder--;
   }
-  return { total, paid, shares, extraIds };
+  return { total, paid, shares, extraIds, topPayerId: byPaid[0]?.id };
+}
+
+const ROUND_UNIT = 100;
+
+// 収支を100円単位にまるめる。払う人は100円未満を切り捨て、受け取る人は切り上げ、その差額は、いちばん多く払った人が
+// まとめて持つ（1円の端数と同じ考え方。ほかの人はだれも損をせず、差額は多くても 99円 ×（人数 − 1））。
+// rounding は、差額を持つ人とその額。まるめても変わらなければ null
+function roundBalances(balances, topPayerId) {
+  const rounded = new Map();
+  let othersTotal = 0;
+  for (const [id, balance] of balances) {
+    if (id === topPayerId) continue;
+    // 払う人（マイナス）は0に近づき、受け取る人は増える。0 のとき -0 にならないよう 0 を足す
+    const value = Math.ceil(balance / ROUND_UNIT) * ROUND_UNIT + 0;
+    rounded.set(id, value);
+    othersTotal += value;
+  }
+  const amount = balances.get(topPayerId) + othersTotal;
+  return {
+    // 参加者の並びは変えない
+    balances: new Map([...balances.keys()].map((id) => [id, id === topPayerId ? 0 - othersTotal : rounded.get(id)])),
+    rounding: amount === 0 ? null : { id: topPayerId, amount },
+  };
 }
 
 // 支払いを参加者で割り勘し、誰が誰にいくら払えば精算できるかを計算する
 // balances は参加者IDごとの収支（プラス=最終的に受け取る、マイナス=最終的に支払う）。すべて1円単位の整数
-// 名前をキーにすると同じニックネームの参加者が1人にまとまってしまうので、必ずIDで集計する
-export function calculateSettlements(participants, payments) {
-  if (participants.length === 0) return { transfers: [], balances: new Map() };
+// 名前をキーにすると同じニックネームの参加者が1人にまとまってしまうので、必ずIDで集計する。
+// roundTo100 なら、収支と送金を100円単位にまるめる（rounding は、その差額を持つ人と額）
+export function calculateSettlements(participants, payments, { roundTo100 = false } = {}) {
+  if (participants.length === 0) return { transfers: [], balances: new Map(), rounding: null };
 
-  const { paid, shares } = splitShares(participants, payments);
-  const balances = new Map(participants.map((p) => [p.id, paid.get(p.id) - shares.get(p.id)]));
+  const { paid, shares, topPayerId } = splitShares(participants, payments);
+  const exact = new Map(participants.map((p) => [p.id, paid.get(p.id) - shares.get(p.id)]));
+  const { balances, rounding } = roundTo100 ? roundBalances(exact, topPayerId) : { balances: exact, rounding: null };
 
   const creditors = [];
   const debtors = [];
@@ -99,14 +122,15 @@ export function calculateSettlements(participants, payments) {
     if (creditor.amount === 0) j++;
   }
 
-  return { transfers, balances };
+  return { transfers, balances, rounding };
 }
 
 // 精算タブのレシートに出す内訳（支払いの合計・1人あたり・メンバーごとの収支・送金）をまとめて計算する。
 // share は、みんなで同じに割る支払い（evenTotal）の1人あたり、unevenPayments は人ごとに割合を変えた支払い。
 // remainder は割り切れなかった端数、extraIds は端数を1円ずつ負担する人。
-// excludedCount・excludedTotal は、精算に入れない支払いの件数と金額
-export function summarizeSettlement(participants, payments) {
+// excludedCount・excludedTotal は、精算に入れない支払いの件数と金額。
+// roundTo100 なら収支と送金だけを100円単位にし、rounding に差額を持つ人と額を入れる（負担額は1円単位のまま）
+export function summarizeSettlement(participants, payments, options) {
   const counted = countedPayments(payments);
   const excluded = payments.filter((payment) => payment.excluded);
   const excludedCount = excluded.length;
@@ -122,6 +146,7 @@ export function summarizeSettlement(participants, payments) {
       unevenPayments: [],
       remainder: 0,
       extraIds: [],
+      rounding: null,
       rows: [],
       transfers: [],
     };
@@ -129,7 +154,7 @@ export function summarizeSettlement(participants, payments) {
   const unevenPayments = counted.filter((payment) => !isEvenSplit(payment, participants));
   const evenTotal = totalOf(counted) - totalOf(unevenPayments);
   const { total, paid, shares, extraIds } = splitShares(participants, payments);
-  const { transfers, balances } = calculateSettlements(participants, payments);
+  const { transfers, balances, rounding } = calculateSettlements(participants, payments, options);
 
   return {
     count: counted.length,
@@ -141,6 +166,7 @@ export function summarizeSettlement(participants, payments) {
     unevenPayments,
     remainder: extraIds.length,
     extraIds,
+    rounding,
     rows: participants.map((participant) => ({
       id: participant.id,
       paid: paid.get(participant.id),

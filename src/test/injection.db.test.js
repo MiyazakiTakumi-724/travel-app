@@ -68,6 +68,7 @@ describe("プロジェクトIDの代わりに検索条件を送る", () => {
     ["stepDownOrganizer", (id) => actions.stepDownOrganizer(id)],
     ["leaveProject", (id) => actions.leaveProject(id)],
     ["resetInviteLink", (id) => actions.resetInviteLink(id)],
+    ["setRoundTo100", (id) => actions.setRoundTo100(id, true)],
     ["deleteProject", (id) => actions.deleteProject(id)],
     ["addPayment", (id) => actions.addPayment(id, payment())],
     ["editPayment", (id) => actions.editPayment(id, "pay1", payment())],

@@ -206,6 +206,17 @@ export async function resetInviteLink(projectId) {
   return { ok: true };
 }
 
+// 送金額を100円単位にまるめるかを切り替える。全員の金額が変わるので、幹事だけができる
+export async function setRoundTo100(projectId, roundTo100) {
+  const { error: actorError } = await requireOwner(projectId);
+  if (actorError) return actorError;
+  if (typeof roundTo100 !== "boolean") return INVALID_INPUT;
+
+  await prisma.project.update({ where: { id: projectId }, data: { roundTo100 } });
+  revalidatePath(`/projects/${projectId}`);
+  return { ok: true };
+}
+
 export async function deleteProject(projectId) {
   const { isGuest, error: actorError } = await requireOwner(projectId);
   if (actorError) return actorError;

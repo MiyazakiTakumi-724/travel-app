@@ -68,7 +68,7 @@ describe("calculateSettlements", () => {
 
   it("支払いがない・参加者がいないときは空を返す", () => {
     expect(calculateSettlements(people("あきら"), []).transfers).toEqual([]);
-    expect(calculateSettlements([], [pay("p1", 1000)])).toEqual({ transfers: [], balances: new Map() });
+    expect(calculateSettlements([], [pay("p1", 1000)])).toEqual({ transfers: [], balances: new Map(), rounding: null });
   });
 
   it("どの組み合わせでも、収支の合計は0になり、送金で全員の収支が0になる", () => {
@@ -180,6 +180,72 @@ describe("人ごとに割合を変えた支払い（詳細割り勘）", () => {
         after.set(to, after.get(to) - amount);
       }
       expect([...after.values()].every((rest) => rest === 0)).toBe(true);
+    }
+  });
+});
+
+describe("100円単位にまるめる", () => {
+  const participants = people("幹事", "はなこ", "部長", "鈴木", "佐藤");
+  const beer = { ...pay("p2", 6800), weights: { p2: 0, p3: 200 } };
+  const payments = [pay("p1", 18650), beer];
+  const rounded = { roundTo100: true };
+
+  it("送金はすべて100円単位になり、差額は、いちばん多く払った人が持つ", () => {
+    // まるめる前の収支は +13,560・+3,070・−6,450・−5,090・−5,090
+    const { balances, transfers } = calculateSettlements(participants, payments, rounded);
+    expect(Object.fromEntries(balances)).toEqual({ p1: 13300, p2: 3100, p3: -6400, p4: -5000, p5: -5000 });
+    expect(transfers.every(({ amount }) => amount % 100 === 0)).toBe(true);
+    expect(summarizeSettlement(participants, payments, rounded).rounding).toEqual({ id: "p1", amount: 260 });
+  });
+
+  it("負担額は1円単位のまま変えない（1人あたりの金額と合うように）", () => {
+    const shares = (options) => summarizeSettlement(participants, payments, options).rows.map((row) => row.share);
+    expect(shares(rounded)).toEqual(shares());
+  });
+
+  it("オフのとき・もともと100円単位のときは、何も変わらない", () => {
+    expect(summarizeSettlement(participants, payments).rounding).toBe(null);
+    expect(calculateSettlements(participants, payments, { roundTo100: false })).toEqual(calculateSettlements(participants, payments));
+    const even = [pay("p1", 5000)];
+    expect(summarizeSettlement(participants, even, rounded)).toEqual(summarizeSettlement(participants, even));
+  });
+
+  it("支払いがない・全部を精算に入れないときも、だれも持たない", () => {
+    expect(summarizeSettlement(participants, [], rounded)).toMatchObject({ rounding: null, transfers: [] });
+    expect(summarizeSettlement(participants, [{ ...pay("p1", 999), excluded: true }], rounded)).toMatchObject({ rounding: null, transfers: [] });
+    expect(summarizeSettlement([], [], rounded)).toMatchObject({ rounding: null, transfers: [] });
+  });
+
+  it("同じ額を払った人が何人もいるときは、先に参加した人が持つ", () => {
+    const { rounding } = summarizeSettlement(people("A", "B", "C"), [pay("p2", 1000), pay("p3", 1000)], rounded);
+    expect(rounding.id).toBe("p2");
+  });
+
+  it("どんな支払いでも、合計が合い、差額を持つ人のほかはだれも損をしない", () => {
+    let seed = 11;
+    const random = (max) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % max;
+    };
+    for (let round = 0; round < 200; round++) {
+      const members = Array.from({ length: 1 + random(20) }, (_, i) => ({ id: `m${i}`, name: `${i}` }));
+      const list = Array.from({ length: 1 + random(8) }, () => ({
+        ...pay(`m${random(members.length)}`, 1 + random(50000)),
+        weights: Object.fromEntries(members.filter(() => random(4) === 0).map((m) => [m.id, [0, 50, 150, 200][random(4)]])),
+      }));
+      const before = calculateSettlements(members, list).balances;
+      const { rows, transfers, rounding } = summarizeSettlement(members, list, rounded);
+
+      expect(rows.reduce((a, row) => a + row.balance, 0)).toBe(0);
+      expect(rows.every((row) => row.balance % 100 === 0)).toBe(true);
+      expect(transfers.every(({ amount }) => amount > 0 && amount % 100 === 0)).toBe(true);
+      expect(transfers.length).toBeLessThan(members.length);
+      for (const row of rows) {
+        const change = row.balance - before.get(row.id);
+        if (row.id === rounding?.id) expect(change).toBe(-rounding.amount);
+        else expect(change >= 0 && change < 100).toBe(true);
+      }
+      if (rounding) expect(rounding.amount).toBeLessThan(100 * (members.length - 1));
     }
   });
 });
