@@ -85,4 +85,11 @@ describe("filterPayments", () => {
     expect(ids(filterPayments(payments, { payerIds: ["p3"] }))).toEqual([]);
     expect(ids(filterPayments(payments, { payerIds: [] }))).toEqual(["a", "b", "c"]);
   });
+
+  it("精算に入れない支払いを隠せる", () => {
+    const list = [...payments, { id: "d", payerId: "p1", excluded: true }];
+    expect(ids(filterPayments(list))).toEqual(["a", "b", "c", "d"]);
+    expect(ids(filterPayments(list, { hideExcluded: true }))).toEqual(["a", "b", "c"]);
+    expect(ids(filterPayments(list, { payerIds: ["p1"], hideExcluded: true }))).toEqual(["a", "c"]);
+  });
 });

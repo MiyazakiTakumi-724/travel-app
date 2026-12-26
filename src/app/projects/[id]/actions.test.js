@@ -114,6 +114,7 @@ const {
   removeParticipant,
   resetInviteLink,
   restorePayment,
+  setPaymentExcluded,
   stepDownOrganizer,
 } = await import("./actions");
 const { hashGuestCode, guestCookieName } = await import("@/lib/guestCode");
@@ -330,6 +331,7 @@ describe("IDの代わりに検索条件などを送られたとき", () => {
     ["editPayment", (id) => editPayment(id, "pay1", payment())],
     ["restorePayment", (id) => restorePayment(id, { id: "pay2", payerId: "pOther", memo: "", amount: 1 })],
     ["deletePayment", (id) => deletePayment(id, "pay1")],
+    ["setPaymentExcluded", (id) => setPaymentExcluded(id, "pay1", true)],
   ])("%s は、おかしなプロジェクトIDを受け付けない", async (_name, run) => {
     loginAs("outsider");
     const before = snapshot();
@@ -342,6 +344,7 @@ describe("IDの代わりに検索条件などを送られたとき", () => {
     for (const id of BAD_IDS) {
       expect(await editPayment("trip", id, form([["payerId", "pMember"], ["amount", "1"]]))).toEqual({ error: "入力内容を確認してください" });
       expect(await deletePayment("trip", id)).toEqual({ error: "入力内容を確認してください" });
+      expect(await setPaymentExcluded("trip", id, true)).toEqual({ error: "入力内容を確認してください" });
     }
     expect(snapshot()).toBe(before);
   });
@@ -357,7 +360,38 @@ describe("IDの代わりに検索条件などを送られたとき", () => {
   });
 });
 
+describe("setPaymentExcluded", () => {
+  it("メンバーなら誰でも、支払いを精算から外したり戻したりできる", async () => {
+    expect(await setPaymentExcluded("trip", "pay1", true)).toEqual({ ok: true });
+    expect(db.payments[0]).toMatchObject({ excluded: true, amount: 9000, memo: "宿" });
+    expect(await setPaymentExcluded("trip", "pay1", false)).toEqual({ ok: true });
+    expect(db.payments[0].excluded).toBe(false);
+  });
+
+  it("メンバーでない人・ほかのプロジェクトからは変えられない", async () => {
+    loginAs("outsider");
+    expect(await setPaymentExcluded("trip", "pay1", true)).toEqual({ error: "このプロジェクトのメンバーではありません" });
+    expect((await setPaymentExcluded("other", "pay1", true)).error).toContain("すでに削除されています");
+    expect(db.payments[0].excluded).toBeFalsy();
+  });
+
+  it("はい・いいえ以外の値は受け付けない", async () => {
+    for (const value of ["true", 1, null, undefined, { set: true }]) {
+      expect(await setPaymentExcluded("trip", "pay1", value)).toEqual({ error: "入力内容を確認してください" });
+    }
+    expect(db.payments[0].excluded).toBeFalsy();
+  });
+});
+
 describe("restorePayment", () => {
+  it("精算に入れない支払いは、そのままの状態で戻る", async () => {
+    await setPaymentExcluded("trip", "pay1", true);
+    const deleted = { ...db.payments[0] };
+    await deletePayment("trip", "pay1");
+    await restorePayment("trip", deleted);
+    expect(db.payments[0].excluded).toBe(true);
+  });
+
   it("削除した支払いを同じIDで作り直す", async () => {
     const deleted = { ...db.payments[0] };
     await deletePayment("trip", "pay1");

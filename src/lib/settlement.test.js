@@ -90,6 +90,33 @@ describe("calculateSettlements", () => {
   });
 });
 
+describe("精算に入れない支払い（差し入れなど）", () => {
+  const participants = people("あきら", "ゆうき", "はなこ");
+  const payments = [pay("p1", 9000), { ...pay("p2", 5000), excluded: true }];
+
+  it("負担額にも、払った額にも、送金にも数えない", () => {
+    const { transfers, balances } = calculateSettlements(participants, payments);
+    expect(Object.fromEntries(balances)).toEqual({ p1: 6000, p2: -3000, p3: -3000 });
+    expect(transfers).toEqual(calculateSettlements(participants, [payments[0]]).transfers);
+  });
+
+  it("内訳では、入れなかった件数と金額を別に出す", () => {
+    expect(summarizeSettlement(participants, payments)).toMatchObject({
+      count: 1,
+      total: 9000,
+      share: 3000,
+      excludedCount: 1,
+      excludedTotal: 5000,
+    });
+  });
+
+  it("すべて精算に入れないときは、だれも払わない", () => {
+    const { transfers, balances } = calculateSettlements(participants, [payments[1]]);
+    expect(transfers).toEqual([]);
+    expect([...balances.values()]).toEqual([0, 0, 0]);
+  });
+});
+
 describe("buildDisplayNames", () => {
   it("同じ名前の2人目以降に番号を付ける", () => {
     const names = buildDisplayNames([

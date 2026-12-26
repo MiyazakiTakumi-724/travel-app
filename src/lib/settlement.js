@@ -10,9 +10,13 @@ export function buildDisplayNames(participants) {
   return names;
 }
 
+// 精算に入れる支払いだけにする（差し入れなど、「精算に入れない」にした支払いを外す）
+export const countedPayments = (payments) => payments.filter((payment) => !payment.excluded);
+
 // 1人あたりの負担額を1円単位で決める。割り切れない端数（人数 − 1 円まで）は、多く払った人から順に1円ずつ負担する。
 // 立て替えた人が数円少なく受け取る形になるので、表示する金額と送金の合計がぴったり合う
-function splitShares(participants, payments) {
+function splitShares(participants, allPayments) {
+  const payments = countedPayments(allPayments);
   const total = payments.reduce((sum, payment) => sum + payment.amount, 0);
   const base = Math.floor(total / participants.length);
   let remainder = total - base * participants.length;
@@ -73,17 +77,24 @@ export function calculateSettlements(participants, payments) {
 }
 
 // 精算タブのレシートに出す内訳（支払いの合計・1人あたり・メンバーごとの収支・送金）をまとめて計算する。
-// share は1人あたりの基本の負担額、remainder は割り切れなかった端数、extraIds は端数を1円ずつ負担する人
+// share は1人あたりの基本の負担額、remainder は割り切れなかった端数、extraIds は端数を1円ずつ負担する人。
+// excludedCount・excludedTotal は、精算に入れない支払いの件数と金額
 export function summarizeSettlement(participants, payments) {
+  const count = countedPayments(payments).length;
+  const excluded = payments.filter((payment) => payment.excluded);
+  const excludedCount = excluded.length;
+  const excludedTotal = excluded.reduce((sum, payment) => sum + payment.amount, 0);
   if (participants.length === 0) {
-    return { count: payments.length, total: 0, share: 0, remainder: 0, extraIds: [], rows: [], transfers: [] };
+    return { count, total: 0, excludedCount, excludedTotal, share: 0, remainder: 0, extraIds: [], rows: [], transfers: [] };
   }
   const { total, base, paid, shares, extraIds } = splitShares(participants, payments);
   const { transfers, balances } = calculateSettlements(participants, payments);
 
   return {
-    count: payments.length,
+    count,
     total,
+    excludedCount,
+    excludedTotal,
     share: base,
     remainder: extraIds.length,
     extraIds,

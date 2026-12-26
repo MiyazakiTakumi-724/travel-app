@@ -56,6 +56,27 @@ describe("種類が「その他」のプロジェクト", () => {
   });
 });
 
+describe("精算に入れない支払い", () => {
+  const payments = [
+    { id: "a", payerId: "まさのり", memo: "食材", amount: 6000, excluded: false },
+    { id: "b", payerId: "はなこ", memo: "差し入れ", amount: 3000, excluded: true },
+  ];
+
+  it("一覧では印を付けて残し、合計・収支・レシートには数えない", () => {
+    const html = render({ payments });
+    expect(html).toMatch(/<input[^>]*type="checkbox"[^>]*checked=""[^>]*aria-label="「差し入れ」を精算に入れない"|<input[^>]*aria-label="「差し入れ」を精算に入れない"[^>]*checked=""/);
+    expect(html).toContain("合計 ¥6,000");
+    expect(html).toContain("精算に入れない支払い（1件）");
+    // まさのりが受け取る 3,000円（6,000円を2人で割る）
+    expect(html).toContain("支払いの合計（1件）");
+  });
+
+  it("精算に入れない支払いがなければ、「隠す」の切り替えは出さない", () => {
+    expect(render({ payments })).toContain("精算に入れない支払いを隠す");
+    expect(render({ payments: [payments[0]] })).not.toContain("精算に入れない支払いを隠す");
+  });
+});
+
 describe("プロジェクトの入力欄", () => {
   const dateInputs = (html) => html.match(/<input[^>]*type="date"[^>]*>/g) ?? [];
 

@@ -15,6 +15,7 @@ import { isId } from "@/lib/ids";
 import { parseRestoredDate } from "@/lib/restore";
 
 const INVALID_AMOUNT = { error: "金額は1円〜1,000万円の整数で入力してください" };
+const PAYMENT_NOT_FOUND = { error: "この支払いはすでに削除されています。保存できませんでした" };
 const MEMBER_NOT_FOUND = { error: "メンバーが見つかりません" };
 const MEMO_TOO_LONG = { error: `支払い内容は${LIMITS.memo}文字以内で入力してください` };
 
@@ -240,7 +241,20 @@ export async function editPayment(projectId, paymentId, formData) {
 
   // 保存できなかったときも、消えた支払いが一覧に残らないように読み直す
   revalidatePath(`/projects/${projectId}`);
-  if (count === 0) return { error: "この支払いはすでに削除されています。保存できませんでした" };
+  if (count === 0) return PAYMENT_NOT_FOUND;
+  return { ok: true };
+}
+
+// 支払いを、精算に入れない（差し入れなど）・入れる に切り替える。記録と同じく、メンバーなら誰でもできる
+export async function setPaymentExcluded(projectId, paymentId, excluded) {
+  const { error: actorError } = await requireParticipant(projectId);
+  if (actorError) return actorError;
+  if (!isId(paymentId) || typeof excluded !== "boolean") return INVALID_INPUT;
+
+  const { count } = await prisma.payment.updateMany({ where: { id: paymentId, projectId }, data: { excluded } });
+
+  revalidatePath(`/projects/${projectId}`);
+  if (count === 0) return PAYMENT_NOT_FOUND;
   return { ok: true };
 }
 
@@ -274,6 +288,7 @@ export async function restorePayment(projectId, payment) {
       payerId: payment.payerId,
       memo,
       amount,
+      excluded: payment.excluded === true,
       createdAt,
       projectId,
     },

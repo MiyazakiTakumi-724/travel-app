@@ -19,7 +19,10 @@ export function applyPaymentChange(payments, change) {
   }
 }
 
-// 支払い記録の絞り込み。payerIds に入っている人の支払いだけにする（空なら全員分）
-export function filterPayments(payments, { payerIds = [] } = {}) {
-  return payments.filter((payment) => payerIds.length === 0 || payerIds.includes(payment.payerId));
+// 支払い記録の絞り込み。payerIds に入っている人の支払いだけにする（空なら全員分）。
+// hideExcluded なら、精算に入れない支払いも隠す
+export function filterPayments(payments, { payerIds = [], hideExcluded = false } = {}) {
+  return payments.filter(
+    (payment) => (payerIds.length === 0 || payerIds.includes(payment.payerId)) && !(hideExcluded && payment.excluded)
+  );
 }

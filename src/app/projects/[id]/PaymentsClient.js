@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { addPayment, deletePayment, deleteProject, editPayment, editProject, restorePayment } from "./actions";
+import { addPayment, deletePayment, deleteProject, editPayment, editProject, restorePayment, setPaymentExcluded } from "./actions";
 import Modal, { ModalActions } from "@/components/Modal";
 import { useConfirm } from "@/components/ConfirmDialog";
 import ProjectFormFields from "@/components/ProjectFormFields";
@@ -15,7 +15,7 @@ import MembersPanel from "./MembersPanel";
 import PaymentFormModal from "./PaymentFormModal";
 import PaymentRow from "./PaymentRow";
 import InviteLinkBox from "./InviteLinkBox";
-import { buildDisplayNames, calculateSettlements } from "@/lib/settlement";
+import { buildDisplayNames, calculateSettlements, countedPayments } from "@/lib/settlement";
 import { applyPaymentChange, filterPayments } from "@/lib/payments";
 import { useAutoRefresh } from "@/lib/useAutoRefresh";
 import { runServerAction } from "@/lib/runServerAction";
@@ -190,6 +190,13 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
     });
   };
 
+  const handleToggleExcluded = (paymentId, excluded) => {
+    startTransition(async () => {
+      applyOptimistic({ type: "edit", id: paymentId, changes: { excluded } });
+      await save(() => setPaymentExcluded(project.id, paymentId, excluded));
+    });
+  };
+
   const closeEditProject = () => {
     setIsEditingProject(false);
     setEditProjectError("");
@@ -257,9 +264,13 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
     };
   }, [updateFilterFade, tab, project.participants.length, payments.length]);
 
-  const visiblePayments = filterPayments(payments, { payerIds: payerFilter });
+  // 精算に入れない支払い（差し入れなど）を、一覧から隠すか
+  const [hideExcluded, setHideExcluded] = useState(false);
+  const hasExcluded = payments.some((payment) => payment.excluded);
+  const visiblePayments = filterPayments(payments, { payerIds: payerFilter, hideExcluded });
   const isFiltered = payerFilter.length > 0;
-  const totalAmount = visiblePayments.reduce((sum, payment) => sum + payment.amount, 0);
+  // 精算レシートの合計と合うよう、精算に入れない支払いは足さない
+  const totalAmount = countedPayments(visiblePayments).reduce((sum, payment) => sum + payment.amount, 0);
 
   const balanceLabel =
     myBalance > 0 ? "あなたが受け取る金額" : myBalance < 0 ? "あなたが支払う金額" : "あなたの精算";
@@ -445,7 +456,10 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
             <div className="flex flex-col items-center gap-1 rounded-xl bg-paper px-6 py-8 text-center">
               <p className="font-bold">条件に合う支払いはありません</p>
               <button
-                onClick={() => setPayerFilter([])}
+                onClick={() => {
+                  setPayerFilter([]);
+                  setHideExcluded(false);
+                }}
                 className={`${textButtonClass} hover:text-primary`}>
                 絞り込みをやめる
               </button>
@@ -458,9 +472,29 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
                   payment={payment}
                   payerName={displayNames.get(payment.payerId) ?? "不明"}
                   onEdit={setEditingPayment}
+                  onToggleExcluded={handleToggleExcluded}
                 />
               ))}
             </ul>
+          )}
+
+          {payments.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-x-4">
+              <p className="phrase text-xs leading-relaxed text-ink-muted">
+                差し入れなどは、左のチェックを付けると精算から外せます。
+              </p>
+              {hasExcluded && (
+                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-bold text-ink-sub">
+                  <input
+                    type="checkbox"
+                    checked={hideExcluded}
+                    onChange={(event) => setHideExcluded(event.target.checked)}
+                    className="size-4.5 accent-primary"
+                  />
+                  精算に入れない支払いを隠す
+                </label>
+              )}
+            </div>
           )}
         </section>
 

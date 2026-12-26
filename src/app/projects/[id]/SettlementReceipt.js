@@ -83,6 +83,10 @@ export default function SettlementReceipt({ participants, payments, displayNames
             </p>
           )}
 
+          {summary.excludedCount > 0 && (
+            <Line label={`精算に入れない支払い（${summary.excludedCount}件）`} amount={summary.excludedTotal} muted />
+          )}
+
           <Divider />
           <Label>メンバーごとの内訳</Label>
           <table className="w-full border-collapse text-[13px]">
