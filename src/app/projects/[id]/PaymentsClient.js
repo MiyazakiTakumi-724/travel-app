@@ -17,6 +17,8 @@ import PaymentRow from "./PaymentRow";
 import InviteLinkBox from "./InviteLinkBox";
 import { buildDisplayNames, calculateSettlements, countedPayments } from "@/lib/settlement";
 import { applyPaymentChange, filterPayments } from "@/lib/payments";
+import { parsePaymentForm } from "@/lib/paymentInput";
+import { isEvenSplit } from "@/lib/split";
 import { useAutoRefresh } from "@/lib/useAutoRefresh";
 import { runServerAction } from "@/lib/runServerAction";
 import { myScheduleTodo } from "@/lib/schedule";
@@ -139,9 +141,7 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
         payments: [
           {
             id: `pending-${Date.now()}`,
-            payerId: formData.get("payerId")?.toString(),
-            memo: formData.get("memo")?.toString().trim(),
-            amount: Number(formData.get("amount")),
+            ...parsePaymentForm(formData).data,
           },
         ],
       });
@@ -157,11 +157,7 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
       applyOptimistic({
         type: "edit",
         id: paymentId,
-        changes: {
-          payerId: formData.get("payerId")?.toString(),
-          memo: formData.get("memo")?.toString().trim(),
-          amount: Number(formData.get("amount")),
-        },
+        changes: parsePaymentForm(formData).data,
       });
       await save(() => editPayment(project.id, paymentId, formData));
     });
@@ -471,6 +467,7 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
                   key={payment.id}
                   payment={payment}
                   payerName={displayNames.get(payment.payerId) ?? "不明"}
+                  isUneven={!isEvenSplit(payment, project.participants)}
                   onEdit={setEditingPayment}
                   onToggleExcluded={handleToggleExcluded}
                 />

@@ -4,11 +4,16 @@ import Modal, { ModalActions } from "@/components/Modal";
 import { CheckIcon } from "@/components/icons";
 import { fieldLabelClass, textFieldClass } from "@/components/ui";
 import { LIMITS } from "@/lib/limits";
+import { isNobodyPaying } from "@/lib/split";
+import SplitFields from "./SplitFields";
 
-// 支払いの記録・編集のシート。金額・内容・支払者（1人）を入れる
+// 支払いの記録・編集のシート。金額・内容・支払者（1人）と、必要なら割り方を入れる
 export default function PaymentFormModal({ title, participants, displayNames, defaultValues, defaultPayerId, memoExample, onSubmit, onCancel, onDelete, isPending, submitLabel }) {
   // 新規のときは自分を支払者にしておく（自分で払った分を記録することが一番多いため）
   const [payer, setPayer] = useState(defaultValues?.payerId ?? defaultPayerId ?? participants[0]?.id ?? "");
+  // 割り方。お酒代かどうかと、割合を選んだ人の割合（{ 参加者のID: 割合 }）
+  const [split, setSplit] = useState({ alcohol: Boolean(defaultValues?.alcohol), weights: defaultValues?.weights ?? {} });
+  const nobodyPays = isNobodyPaying(split, participants);
   // 退会済みの人は、新しく支払者には選べない（編集している支払いの支払者だけは残す）
   const payers = participants.filter((p) => !p.retired || p.id === defaultValues?.payerId);
 
@@ -18,6 +23,7 @@ export default function PaymentFormModal({ title, participants, displayNames, de
       <form
         onSubmit={(event) => {
           event.preventDefault();
+          if (nobodyPays) return;
           onSubmit(new FormData(event.currentTarget));
         }}
         className="flex flex-col gap-5"
@@ -81,7 +87,14 @@ export default function PaymentFormModal({ title, participants, displayNames, de
           </div>
         </fieldset>
 
-        <ModalActions submitLabel={submitLabel} onCancel={onCancel} disabled={isPending} />
+        <SplitFields participants={participants} displayNames={displayNames} {...split} onChange={setSplit} />
+        {nobodyPays && (
+          <p role="alert" className="rounded-lg bg-[#FCECE8] px-4 py-3 text-sm font-bold text-pay">
+            負担する人がいません。「詳細割り勘」で、1人以上を「なし」以外にしてください
+          </p>
+        )}
+
+        <ModalActions submitLabel={submitLabel} onCancel={onCancel} disabled={isPending || nobodyPays} />
 
         {onDelete && (
           <button

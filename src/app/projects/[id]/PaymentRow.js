@@ -1,11 +1,12 @@
 import { formatYen } from "@/lib/format";
 
 // チェックで「精算に入れない」を切り替え、それ以外の部分をタップすると編集シートが開く
-export default function PaymentRow({ payment, payerName, onEdit, onToggleExcluded }) {
-  const { id: paymentId, memo, amount, excluded } = payment;
+export default function PaymentRow({ payment, payerName, isUneven, onEdit, onToggleExcluded }) {
+  const { id: paymentId, memo, amount, excluded, alcohol } = payment;
   // 保存中の仮の行はまだIDが確定していないので操作できない
   const isPending = String(paymentId).startsWith("pending-");
   const title = memo || `${payerName}の支払い`;
+  const notes = [memo && `${payerName}が支払い`, alcohol ? "お酒代" : isUneven && "詳細割り勘", excluded && "精算に入れない"].filter(Boolean);
 
   return (
     <li className="flex items-center gap-1 px-2 sm:px-3">
@@ -28,9 +29,9 @@ export default function PaymentRow({ payment, payerName, onEdit, onToggleExclude
         {/* 支払い内容が主、支払者が従。内容が空なら支払者を主にする */}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className={`wrap-break-word text-[17px] font-bold ${excluded ? "text-ink-muted line-through" : ""}`}>{title}</span>
-          {(memo || excluded) && (
+          {notes.length > 0 && (
             <span className={`text-sm ${excluded ? "text-ink-muted" : "text-ink-sub"}`}>
-              {[memo && `${payerName}が支払い`, excluded && "精算に入れない"].filter(Boolean).join("・")}
+              {notes.join("・")}
             </span>
           )}
         </span>

@@ -8,7 +8,7 @@ import { secondaryButtonClass, textButtonClass } from "@/components/ui";
 import { GuestCodeDetails } from "@/components/GuestCodePanel";
 import GoogleSignInButton from "@/components/GoogleSignInButton";
 import { logoutGuest, reissueGuestCode, startGuestClaim } from "@/app/guestActions";
-import { leaveProject, makeOrganizer, removeParticipant, stepDownOrganizer } from "./actions";
+import { leaveProject, makeOrganizer, removeParticipant, setNoAlcohol, stepDownOrganizer } from "./actions";
 import InviteLinkBox from "./InviteLinkBox";
 import { runServerAction } from "@/lib/runServerAction";
 import { wordsOf } from "@/lib/projectKind";
@@ -17,6 +17,7 @@ const BADGE_CLASS = {
   organizer: "bg-sky-ground text-ink-sub",
   guest: "border border-line-dashed text-ink-muted",
   retired: "bg-line-soft/60 text-ink-muted",
+  noAlcohol: "border border-line-dashed text-ink-muted",
   me: "bg-primary text-white",
 };
 
@@ -41,7 +42,8 @@ function SheetButton({ danger, children, ...props }) {
 }
 
 // メンバーの画面。スマホは「メンバー」タブ、PCは「支払い」の右の列に出す。
-// 幹事は、メンバーをタップすると「幹事にする」「コードを発行し直す」「メンバーから外す」を選べる
+// 幹事は、メンバーをタップすると「お酒を飲まない」「幹事にする」「コードを発行し直す」「メンバーから外す」を選べる。
+// 幹事でない人も、自分の行をタップすると「お酒を飲まない」を選べる
 export default function MembersPanel({ project, displayNames, payments, currentParticipantId, isOwner, isGuest, claimResult, track, className = "" }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -76,14 +78,27 @@ export default function MembersPanel({ project, displayNames, payments, currentP
     });
   };
 
-  // そのメンバーに対して、幹事ができる操作
+  // そのメンバーに対してできる操作（「お酒を飲まない」は本人と幹事、ほかは幹事だけ）
   const actionsFor = (participant) => {
-    if (!isOwner || participant.id === currentParticipantId || participant.retired) return [];
+    if (participant.retired) return [];
+    if (participant.id === currentParticipantId) return ["alcohol"];
+    if (!isOwner) return [];
     return [
+      "alcohol",
       !participant.isOwner && "organizer",
       participant.isGuest && "reissue",
       !participant.isOwner && "remove",
     ].filter(Boolean);
+  };
+
+  const handleNoAlcohol = (participant) => {
+    const noAlcohol = !participant.noAlcohol;
+    const name = nameOf(participant);
+    setSelected(null);
+    run(
+      () => setNoAlcohol(project.id, participant.id, noAlcohol),
+      () => setNotice(noAlcohol ? `${name}さんは、「お酒代」の割り勘から外れます` : `${name}さんも、「お酒代」の割り勘に入ります`)
+    );
   };
 
   const handleMakeOrganizer = async (participant) => {
@@ -196,10 +211,11 @@ export default function MembersPanel({ project, displayNames, payments, currentP
               {/* 名前と印。幅が足りないときは印を名前の下に回し、名前が「あ…」のように切れないようにする */}
               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                 <span className={`min-w-0 font-bold wrap-break-word ${participant.retired ? "text-ink-muted" : ""}`}>{nameOf(participant)}</span>
-                <span className="flex shrink-0 gap-1.5">
+                <span className="flex flex-wrap gap-1.5">
                   {participant.isOwner && <Badge kind="organizer">幹事</Badge>}
                   {participant.isGuest && <Badge kind="guest">ゲスト</Badge>}
                   {participant.retired && <Badge kind="retired">退会済み</Badge>}
+                  {participant.noAlcohol && <Badge kind="noAlcohol">お酒なし</Badge>}
                   {isMe && <Badge kind="me">あなた</Badge>}
                 </span>
               </span>
@@ -305,6 +321,16 @@ export default function MembersPanel({ project, displayNames, payments, currentP
       {selected && (
         <Modal title={`${nameOf(selected)}さん`} onClose={() => setSelected(null)}>
           <div className="flex flex-col gap-2.5">
+            {selectedActions.includes("alcohol") && (
+              <div className="flex flex-col gap-1.5">
+                <SheetButton onClick={() => handleNoAlcohol(selected)} disabled={isPending}>
+                  {selected.noAlcohol ? "「お酒を飲まない」をやめる" : "「お酒を飲まない」にする"}
+                </SheetButton>
+                <p className="phrase text-xs leading-relaxed text-ink-muted">
+                  「お酒を飲まない」にすると、「お酒代」として記録した支払いの割り勘から自動で外れます。
+                </p>
+              </div>
+            )}
             {selectedActions.includes("organizer") && (
               <SheetButton onClick={() => handleMakeOrganizer(selected)} disabled={isPending}>
                 幹事にする

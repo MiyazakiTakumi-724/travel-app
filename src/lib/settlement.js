@@ -1,3 +1,5 @@
+import { isEvenSplit, weightsOf } from "./split";
+
 // 同じニックネームの参加者がいても見分けられるよう、2人目以降に番号を付けた表示名を作る
 export function buildDisplayNames(participants) {
   const seen = new Map();
@@ -13,33 +15,57 @@ export function buildDisplayNames(participants) {
 // 精算に入れる支払いだけにする（差し入れなど、「精算に入れない」にした支払いを外す）
 export const countedPayments = (payments) => payments.filter((payment) => !payment.excluded);
 
-// 1人あたりの負担額を1円単位で決める。割り切れない端数（人数 − 1 円まで）は、多く払った人から順に1円ずつ負担する。
-// 立て替えた人が数円少なく受け取る形になるので、表示する金額と送金の合計がぴったり合う
+const totalOf = (payments) => payments.reduce((sum, payment) => sum + payment.amount, 0);
+
+const gcd = (a, b) => (b === 0n ? a : gcd(b, a % b));
+
+// それぞれの正確な負担額を、分母をそろえた分数で求める（分子の並びと、共通の分母）。
+// 支払いごとに1円未満を丸めると、件数が増えるほどずれが積み重なるので、最後まで丸めずに足す。
+// 小数では誤差が出るため、けた数に上限のない整数（BigInt）で計算する
+function exactShares(participants, payments) {
+  let numerators = participants.map(() => 0n);
+  let denominator = 1n;
+  for (const payment of payments) {
+    const weights = [...weightsOf(payment, participants).values()].map(BigInt);
+    const all = weights.reduce((sum, weight) => sum + weight, 0n);
+    const next = (denominator / gcd(denominator, all)) * all;
+    numerators = numerators.map((n, index) => n * (next / denominator) + BigInt(payment.amount) * weights[index] * (next / all));
+    denominator = next;
+  }
+  return { numerators, denominator };
+}
+
+// それぞれの負担額を1円単位で決める。割り切れない端数（人数 − 1 円まで）は、多く払った人から順に1円ずつ負担する。
+// 立て替えた人が数円少なく受け取る形になるので、表示する金額と送金の合計がぴったり合う。
+// 割合を変えた支払いがあるときは、負担額がちょうどの円にならない人だけで端数を持つ（負担が「なし」の人には付けない）
 function splitShares(participants, allPayments) {
   const payments = countedPayments(allPayments);
-  const total = payments.reduce((sum, payment) => sum + payment.amount, 0);
-  const base = Math.floor(total / participants.length);
-  let remainder = total - base * participants.length;
+  const total = totalOf(payments);
+  const { numerators, denominator } = exactShares(participants, payments);
+  const shares = new Map(participants.map((p, index) => [p.id, Number(numerators[index] / denominator)]));
+  let remainder = total - [...shares.values()].reduce((sum, share) => sum + share, 0);
 
   const paid = new Map(participants.map((p) => [p.id, 0]));
   for (const payment of payments) {
     if (paid.has(payment.payerId)) paid.set(payment.payerId, paid.get(payment.payerId) + payment.amount);
   }
 
-  const shares = new Map(participants.map((p) => [p.id, base]));
   const extraIds = [];
   // 多く払った順（同じ額なら参加した順）に、端数を1円ずつ割り当てる
-  const byPaid = participants.map((p, index) => ({ id: p.id, index })).sort((a, b) => paid.get(b.id) - paid.get(a.id) || a.index - b.index);
+  const byPaid = participants
+    .map((p, index) => ({ id: p.id, index }))
+    .filter(({ index }) => numerators[index] % denominator !== 0n)
+    .sort((a, b) => paid.get(b.id) - paid.get(a.id) || a.index - b.index);
   for (const { id } of byPaid) {
     if (remainder === 0) break;
     shares.set(id, shares.get(id) + 1);
     extraIds.push(id);
     remainder--;
   }
-  return { total, base, paid, shares, extraIds };
+  return { total, paid, shares, extraIds };
 }
 
-// 支払いを参加者で均等割りし、誰が誰にいくら払えば精算できるかを計算する
+// 支払いを参加者で割り勘し、誰が誰にいくら払えば精算できるかを計算する
 // balances は参加者IDごとの収支（プラス=最終的に受け取る、マイナス=最終的に支払う）。すべて1円単位の整数
 // 名前をキーにすると同じニックネームの参加者が1人にまとまってしまうので、必ずIDで集計する
 export function calculateSettlements(participants, payments) {
@@ -77,25 +103,42 @@ export function calculateSettlements(participants, payments) {
 }
 
 // 精算タブのレシートに出す内訳（支払いの合計・1人あたり・メンバーごとの収支・送金）をまとめて計算する。
-// share は1人あたりの基本の負担額、remainder は割り切れなかった端数、extraIds は端数を1円ずつ負担する人。
+// share は、みんなで同じに割る支払い（evenTotal）の1人あたり、unevenPayments は人ごとに割合を変えた支払い。
+// remainder は割り切れなかった端数、extraIds は端数を1円ずつ負担する人。
 // excludedCount・excludedTotal は、精算に入れない支払いの件数と金額
 export function summarizeSettlement(participants, payments) {
-  const count = countedPayments(payments).length;
+  const counted = countedPayments(payments);
   const excluded = payments.filter((payment) => payment.excluded);
   const excludedCount = excluded.length;
-  const excludedTotal = excluded.reduce((sum, payment) => sum + payment.amount, 0);
+  const excludedTotal = totalOf(excluded);
   if (participants.length === 0) {
-    return { count, total: 0, excludedCount, excludedTotal, share: 0, remainder: 0, extraIds: [], rows: [], transfers: [] };
+    return {
+      count: counted.length,
+      total: 0,
+      excludedCount,
+      excludedTotal,
+      evenTotal: 0,
+      share: 0,
+      unevenPayments: [],
+      remainder: 0,
+      extraIds: [],
+      rows: [],
+      transfers: [],
+    };
   }
-  const { total, base, paid, shares, extraIds } = splitShares(participants, payments);
+  const unevenPayments = counted.filter((payment) => !isEvenSplit(payment, participants));
+  const evenTotal = totalOf(counted) - totalOf(unevenPayments);
+  const { total, paid, shares, extraIds } = splitShares(participants, payments);
   const { transfers, balances } = calculateSettlements(participants, payments);
 
   return {
-    count,
+    count: counted.length,
     total,
     excludedCount,
     excludedTotal,
-    share: base,
+    evenTotal,
+    share: Math.floor(evenTotal / participants.length),
+    unevenPayments,
     remainder: extraIds.length,
     extraIds,
     rows: participants.map((participant) => ({

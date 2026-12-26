@@ -11,6 +11,7 @@ vi.mock("./itineraryActions", () => ({}));
 vi.mock("@/app/guestActions", () => ({ startGuestClaim: () => {} }));
 
 const { default: PaymentsClient } = await import("./PaymentsClient");
+const { default: PaymentFormModal } = await import("./PaymentFormModal");
 const { default: ProjectFormFields } = await import("@/components/ProjectFormFields");
 
 const member = (id, fields) => ({ id, name: id, isOwner: false, retired: false, availableDays: [], availabilitySubmitted: true, tentativeAnswer: null, ...fields });
@@ -74,6 +75,31 @@ describe("精算に入れない支払い", () => {
   it("精算に入れない支払いがなければ、「隠す」の切り替えは出さない", () => {
     expect(render({ payments })).toContain("精算に入れない支払いを隠す");
     expect(render({ payments: [payments[0]] })).not.toContain("精算に入れない支払いを隠す");
+  });
+});
+
+describe("詳細割り勘", () => {
+  const participants = [member("まさのり", { isOwner: true }), member("部長"), member("はなこ", { noAlcohol: true })];
+  const beer = { id: "a", payerId: "まさのり", memo: "ビール", amount: 6000, alcohol: true, weights: { 部長: 200 } };
+
+  it("レシートに、割り方を変えた支払いと、その割り方を出す", () => {
+    const html = render({ participants, payments: [beer, { ...beer, id: "b", memo: "食材", amount: 3000, alcohol: false, weights: {} }] });
+    expect(html).toContain("はなこ なし／部長 2倍");
+    expect(html).toContain("1人あたり（¥3,000 ÷ 3人）");
+  });
+
+  it("一覧の行に、お酒代・詳細割り勘の印を付ける", () => {
+    expect(render({ participants, payments: [beer] })).toContain("まさのりが支払い・お酒代");
+    expect(render({ participants, payments: [{ ...beer, alcohol: false }] })).toContain("まさのりが支払い・詳細割り勘");
+  });
+
+  it("支払いのシートでは、選んである割り方がそのまま送られる", () => {
+    const html = renderToStaticMarkup(
+      <PaymentFormModal title="支払いを編集" participants={participants} displayNames={new Map(participants.map((p) => [p.id, p.name]))} defaultValues={beer} submitLabel="更新する" />
+    );
+    expect(html).toMatch(/<input type="hidden" name="weight" value="部長:200"\/>/);
+    expect(html).toMatch(/<input type="hidden" name="alcohol" value="1"\/>/);
+    expect(html).toContain("はなこ なし／部長 2倍");
   });
 });
 

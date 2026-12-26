@@ -97,6 +97,8 @@ model Participant {
   tentativeAnswer       String?
   // アカウントを削除して抜けた人（支払いの記録があるので、精算のために残している）。日程調整の提出・回答は待たない
   retired               Boolean        @default(false)
+  // お酒を飲まない人。「お酒代」にした支払いの割り勘から自動で外れる
+  noAlcohol             Boolean        @default(false)
 
   @@unique([projectId, userId])
 }
@@ -120,6 +122,11 @@ model Payment {
   amount    Int
   // 精算に入れない（差し入れなど）。記録には残し、計算からは外す
   excluded  Boolean     @default(false)
+  // お酒代。お酒を飲まない人（Participant.noAlcohol）を、割り勘から自動で外す
+  alcohol   Boolean     @default(false)
+  // 割合を変えた人だけを { 参加者のID: 割合 } で持つ（ふつうは100。0・50・100・150・200 のどれか）。
+  // いつも支払いと一緒に読み書きし、割合だけを検索することはないので、表を分けずにここに入れる
+  weights   Json        @default("{}")
   createdAt DateTime    @default(now())
   projectId String
   project   Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)

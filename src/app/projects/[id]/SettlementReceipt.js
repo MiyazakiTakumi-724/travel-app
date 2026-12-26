@@ -2,6 +2,7 @@ import { PlusIcon } from "@/components/icons";
 import { primaryButtonClass } from "@/components/ui";
 import { formatSignedYen, formatYen } from "@/lib/format";
 import { summarizeSettlement } from "@/lib/settlement";
+import { describeSplit } from "@/lib/split";
 
 const toneOf = (amount) => (amount > 0 ? "text-primary" : amount < 0 ? "text-pay" : "text-ink-faint");
 
@@ -76,7 +77,28 @@ export default function SettlementReceipt({ participants, payments, displayNames
           <Divider />
           <Label>支払い</Label>
           <Line label={`支払いの合計（${summary.count}件）`} amount={summary.total} />
-          <Line label={`1人あたり（÷ ${participants.length}人）`} amount={summary.share} />
+          {summary.unevenPayments.length === 0 ? (
+            <Line label={`1人あたり（÷ ${participants.length}人）`} amount={summary.share} />
+          ) : (
+            summary.evenTotal > 0 && (
+              <Line label={`1人あたり（${formatYen(summary.evenTotal)} ÷ ${participants.length}人）`} amount={summary.share} />
+            )
+          )}
+          {summary.unevenPayments.length > 0 && (
+            <div className="mt-2.5">
+              <Label>割り方を変えた支払い</Label>
+              <ul>
+                {summary.unevenPayments.map((payment) => (
+                  <li key={payment.id}>
+                    <Line label={payment.memo || `${displayNames.get(payment.payerId)}の支払い`} amount={payment.amount} />
+                    <p className="text-[12px] leading-relaxed text-ink-muted wrap-anywhere">
+                      {describeSplit(payment, participants, (id) => displayNames.get(id))}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {summary.remainder > 0 && (
             <p className="mt-0.5 text-[12px] leading-relaxed text-ink-muted">
               割り切れない{summary.remainder}円は、多く払った{summary.extraIds.map((id) => displayNames.get(id)).join("・")}が1円ずつ負担します
@@ -84,7 +106,9 @@ export default function SettlementReceipt({ participants, payments, displayNames
           )}
 
           {summary.excludedCount > 0 && (
-            <Line label={`精算に入れない支払い（${summary.excludedCount}件）`} amount={summary.excludedTotal} muted />
+            <div className="mt-2.5">
+              <Line label={`精算に入れない支払い（${summary.excludedCount}件）`} amount={summary.excludedTotal} muted />
+            </div>
           )}
 
           <Divider />

@@ -114,6 +114,7 @@ const {
   removeParticipant,
   resetInviteLink,
   restorePayment,
+  setNoAlcohol,
   setPaymentExcluded,
   stepDownOrganizer,
 } = await import("./actions");
@@ -332,6 +333,7 @@ describe("IDの代わりに検索条件などを送られたとき", () => {
     ["restorePayment", (id) => restorePayment(id, { id: "pay2", payerId: "pOther", memo: "", amount: 1 })],
     ["deletePayment", (id) => deletePayment(id, "pay1")],
     ["setPaymentExcluded", (id) => setPaymentExcluded(id, "pay1", true)],
+    ["setNoAlcohol", (id) => setNoAlcohol(id, "pMember", true)],
   ])("%s は、おかしなプロジェクトIDを受け付けない", async (_name, run) => {
     loginAs("outsider");
     const before = snapshot();
@@ -357,6 +359,81 @@ describe("IDの代わりに検索条件などを送られたとき", () => {
       expect(await makeOrganizer("trip", id)).toEqual({ error: "メンバーが見つかりません" });
     }
     expect(snapshot()).toBe(before);
+  });
+});
+
+describe("割り方を変えた支払い", () => {
+  const beer = (...extra) => form([["payerId", "pMember"], ["memo", "ビール"], ["amount", "3000"], ...extra]);
+
+  it("お酒代と、人ごとの割合を保存し、編集で消せる", async () => {
+    expect(await addPayment("trip", beer(["alcohol", "1"], ["weight", "pOwner:200"], ["weight", "pQuiet:0"]))).toEqual({ ok: true });
+    expect(db.payments.at(-1)).toMatchObject({ alcohol: true, weights: { pOwner: 200, pQuiet: 0 } });
+
+    await editPayment("trip", "pay1", beer(["weight", "pOwner:50"]));
+    expect(db.payments[0]).toMatchObject({ alcohol: false, weights: { pOwner: 50 } });
+    await editPayment("trip", "pay1", beer());
+    expect(db.payments[0].weights).toEqual({});
+  });
+
+  it("ほかのプロジェクトの人の割合は受け付けない", async () => {
+    const before = JSON.stringify(db.payments);
+    expect(await addPayment("trip", beer(["weight", "pOther:200"]))).toEqual({ error: "入力内容を確認してください" });
+    expect(await editPayment("trip", "pay1", beer(["weight", "pOther:200"]))).toEqual({ error: "入力内容を確認してください" });
+    expect(JSON.stringify(db.payments)).toBe(before);
+  });
+
+  it("全員が「なし」の支払いは保存できない（お酒代で、全員が飲まないときも）", async () => {
+    const nobody = { error: "負担する人を1人以上選んでください" };
+    const none = ["pOwner", "pMember", "pQuiet"].map((id) => ["weight", `${id}:0`]);
+    expect(await addPayment("trip", beer(...none))).toEqual(nobody);
+    db.participants.forEach((p) => (p.noAlcohol = true));
+    expect(await editPayment("trip", "pay1", beer(["alcohol", "1"]))).toEqual(nobody);
+    expect(db.payments).toHaveLength(1);
+  });
+
+  it("削除して元に戻すと、割り方も戻る（もういない人の分は消す）", async () => {
+    const payment = { ...db.payments[0], alcohol: true, weights: { pOwner: 200, pGone: 0 } };
+    await deletePayment("trip", "pay1");
+    expect(await restorePayment("trip", payment)).toEqual({ ok: true });
+    expect(db.payments[0]).toMatchObject({ alcohol: true, weights: { pOwner: 200 } });
+    expect(db.payments[0].weights).not.toHaveProperty("pGone");
+  });
+
+  it("元に戻すときも、おかしな割合は受け付けない", async () => {
+    const payment = { ...db.payments[0] };
+    await deletePayment("trip", "pay1");
+    for (const weights of [{ pOwner: 75 }, { pOwner: "100" }, [100], "x", 5]) {
+      expect(await restorePayment("trip", { ...payment, weights })).toEqual({ error: "入力内容を確認してください" });
+    }
+    expect(db.payments).toHaveLength(0);
+  });
+});
+
+describe("setNoAlcohol（お酒を飲まない）", () => {
+  const flag = (id) => Boolean(db.participants.find((p) => p.id === id).noAlcohol);
+
+  it("自分の分は、自分で変えられる", async () => {
+    expect(await setNoAlcohol("trip", "pMember", true)).toEqual({ ok: true });
+    expect(flag("pMember")).toBe(true);
+    await setNoAlcohol("trip", "pMember", false);
+    expect(flag("pMember")).toBe(false);
+  });
+
+  it("ほかの人の分は、幹事だけが変えられる", async () => {
+    expect(await setNoAlcohol("trip", "pQuiet", true)).toEqual({ error: "この操作ができるのは幹事だけです" });
+    expect(flag("pQuiet")).toBe(false);
+    loginAs("owner");
+    expect(await setNoAlcohol("trip", "pQuiet", true)).toEqual({ ok: true });
+    expect(flag("pQuiet")).toBe(true);
+  });
+
+  it("ほかのプロジェクトの人・おかしな値は受け付けない", async () => {
+    loginAs("owner");
+    for (const id of ["pOther", "none", { not: "" }, null]) {
+      expect(await setNoAlcohol("trip", id, true)).toEqual({ error: "メンバーが見つかりません" });
+    }
+    expect(await setNoAlcohol("trip", "pQuiet", "yes")).toEqual({ error: "入力内容を確認してください" });
+    expect(flag("pOther") || flag("pQuiet")).toBe(false);
   });
 });
 
