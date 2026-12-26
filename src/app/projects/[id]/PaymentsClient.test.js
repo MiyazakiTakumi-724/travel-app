@@ -125,7 +125,15 @@ describe("詳細割り勘", () => {
     );
     expect(html).toMatch(/<input type="hidden" name="weight" value="部長:200"\/>/);
     expect(html).toMatch(/<input type="hidden" name="alcohol" value="1"\/>/);
-    expect(html).toContain("はなこ なし／部長 2倍");
+    expect(html).toContain("お酒代：はなこ なし／部長 2倍");
+  });
+
+  it("「お酒代」は、「詳細割り勘」を開くまで出さない", () => {
+    const html = renderToStaticMarkup(
+      <PaymentFormModal title="支払いを記録" participants={participants} displayNames={new Map(participants.map((p) => [p.id, p.name]))} submitLabel="記録する" />
+    );
+    expect(html).toContain("詳細割り勘");
+    expect(html).not.toContain("お酒代");
   });
 });
 
