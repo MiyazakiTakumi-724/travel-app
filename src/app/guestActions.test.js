@@ -78,6 +78,7 @@ vi.mock("@/lib/prisma", () => {
           },
           findUnique: async ({ where }) => db.participants.find((p) => matches(p, where)) ?? null,
           findFirst: async ({ where }) => db.participants.find((p) => matches(p, where)) ?? null,
+          findMany: async ({ where }) => db.participants.filter((p) => matches(p, where)),
         },
       user: {
         findUnique: async ({ where }) => db.users.find((u) => u.id === where.id) ?? null,
@@ -193,6 +194,40 @@ describe("joinAsGuest", () => {
     requestHeaders.set("x-forwarded-for", "198.51.100.7");
     await joinGuest("trip", "別の端末");
     expect(db.participants).toHaveLength(21);
+  });
+});
+
+describe("同じ名前の人がいるプロジェクトへの参加", () => {
+  beforeEach(() => joinGuest("trip", "たろう"));
+
+  it("すぐには参加させず、前に参加した人かどうかを聞く（名前だけでは本人とみなさない）", async () => {
+    cookieJar.clear();
+    const attempts = db.attempts.length;
+    expect(await joinAsGuest("invite-trip", form({ nickname: "たろう" }))).toEqual({ sameName: "たろう" });
+    expect(db.participants).toHaveLength(1);
+    expect(cookieJar.size).toBe(0);
+    // 聞いただけでは、参加の回数に入れない
+    expect(db.attempts).toHaveLength(attempts);
+  });
+
+  it("空白や全角・半角の違いだけなら、同じ名前とみなす", async () => {
+    await joinGuest("trip", "Ken 1");
+    expect(await joinAsGuest("invite-trip", form({ nickname: "ｋｅｎ１" }))).toEqual({ sameName: "ｋｅｎ１" });
+  });
+
+  it("別の人だと答えたら、同じ名前のまま、別のメンバーとして参加できる", async () => {
+    await followRedirect(joinAsGuest("invite-trip", form({ nickname: "たろう", confirmed: "1" })));
+    expect(db.participants.map((p) => p.name)).toEqual(["たろう", "たろう"]);
+    expect(db.participants[0].guestCodeHash).not.toBe(db.participants[1].guestCodeHash);
+  });
+
+  it("違う名前の人・ほかのプロジェクトの人・退会済みの人とは比べない", async () => {
+    await joinGuest("trip", "はなこ");
+    db.projects.push({ id: "other", title: "温泉", inviteToken: "invite-other" });
+    await joinGuest("other", "たろう");
+    db.participants.find((p) => p.projectId === "trip" && p.name === "たろう").retired = true;
+    await joinGuest("trip", "たろう");
+    expect(db.participants).toHaveLength(4);
   });
 });
 

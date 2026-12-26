@@ -7,6 +7,7 @@ import { resetInviteLink } from "./actions";
 import { runServerAction } from "@/lib/runServerAction";
 import { shareOrCopy } from "@/lib/share";
 import { wordsOf } from "@/lib/projectKind";
+import { inviteUrl as buildInviteUrl } from "@/lib/links";
 import { useCanShare, useOrigin } from "@/lib/useBrowser";
 
 // 招待リンクの URL と、送る（スマホ）・コピー（PC）のボタン。
@@ -18,7 +19,7 @@ export default function InviteLinkBox({ project, isOwner = false, allowReset = f
   const [message, setMessage] = useState(null);
   const shareable = useCanShare();
   const origin = useOrigin();
-  const inviteUrl = origin ? `${origin}/invite/${project.inviteToken}` : "";
+  const inviteUrl = buildInviteUrl(origin, project.inviteToken);
 
   const handleCopy = async () => {
     setMessage(null);

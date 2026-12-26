@@ -17,6 +17,7 @@ import {
 import { parseNickname } from "@/lib/limits";
 import { requireParticipant } from "@/lib/actor";
 import { isId } from "@/lib/ids";
+import { hasSameName } from "@/lib/sameName";
 import { parseProjectForm } from "@/lib/projectInput";
 import { newInviteToken } from "@/lib/invite";
 
@@ -30,6 +31,9 @@ export async function joinAsGuest(inviteToken, formData) {
   // プロジェクトIDではなく、招待リンクの鍵で探す（IDを知っているだけでは参加できない）
   const project = await prisma.project.findUnique({ where: { inviteToken: String(inviteToken) } });
   if (!project) return { error: "招待リンクが見つかりません。新しいリンクをもらってください" };
+
+  // 同じ名前の人がもういるときは、前に参加した人かもしれないので、参加させる前に聞く
+  if (formData.get("confirmed") !== "1" && (await hasSameName(project.id, nickname))) return { sameName: nickname };
 
   if (!(await takeRateLimit("guest-join"))) {
     return { error: "短い時間に参加が集中したため、しばらく参加できません。1時間ほど待ってからお試しください" };

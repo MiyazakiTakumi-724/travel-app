@@ -6,6 +6,7 @@ import { CheckIcon, LinkIcon } from "./icons";
 import { primaryButtonClass, secondaryButtonClass } from "./ui";
 import { shareOrCopy } from "@/lib/share";
 import { useCanShare, useOrigin } from "@/lib/useBrowser";
+import { personalUrl as buildPersonalUrl } from "@/lib/links";
 
 // 復帰用コードと、「コードをコピー」「リンクを自分に送る」のボタン、注意書き
 // onSaved は、コードをコピーしたか、リンクを送った（コピーした）ときに呼ぶ
@@ -14,7 +15,7 @@ export function GuestCodeDetails({ code, projectTitle, onSaved }) {
   // 共有メニューがある端末（スマホなど）は「自分あてに送る」、ない端末（多くのPC）は「リンクをコピー」
   const shareable = useCanShare();
   const origin = useOrigin();
-  const personalUrl = origin ? `${origin}/g/${code}` : "";
+  const personalUrl = buildPersonalUrl(origin, code);
 
   const flash = (message) => {
     setDone(message);
@@ -70,6 +71,7 @@ export function GuestCodeDetails({ code, projectTitle, onSaved }) {
             {origin}/g/
             <wbr />
             <span className="font-bold whitespace-nowrap text-ink">{code}</span>
+            {personalUrl.slice(`${origin}/g/${code}`.length)}
           </p>
         </div>
       )}

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { parseNickname } from "@/lib/limits";
+import { hasSameName } from "@/lib/sameName";
 
 const INVALID_INVITE = { error: "招待リンクが見つかりません。新しいリンクをもらってください" };
 
@@ -21,7 +22,14 @@ async function ensureParticipant(db, projectId, userId, name) {
   }
 }
 
-export async function joinProject(inviteToken) {
+// 同じ名前の人がもういるときは、前にゲストで参加した人かもしれないので、参加させる前に聞く（もう参加している本人には聞かない）
+async function shouldAskSameName(projectId, userId, nickname) {
+  const joined = await prisma.participant.findFirst({ where: { projectId, userId } });
+  return !joined && (await hasSameName(projectId, nickname));
+}
+
+// confirmed は、同じ名前の人とは「別の人」だと答えたとき true
+export async function joinProject(inviteToken, confirmed = false) {
   const session = await auth();
   if (!session?.user?.id) return { error: "ログインし直してください" };
 
@@ -30,6 +38,7 @@ export async function joinProject(inviteToken) {
 
   const project = await prisma.project.findUnique({ where: { inviteToken: String(inviteToken) } });
   if (!project) return INVALID_INVITE;
+  if (confirmed !== true && (await shouldAskSameName(project.id, session.user.id, nickname))) return { sameName: nickname };
 
   try {
     await ensureParticipant(prisma, project.id, session.user.id, nickname);
@@ -49,6 +58,9 @@ export async function setNicknameAndJoin(inviteToken, formData) {
 
   const project = await prisma.project.findUnique({ where: { inviteToken: String(inviteToken) } });
   if (!project) return INVALID_INVITE;
+  if (formData.get("confirmed") !== "1" && (await shouldAskSameName(project.id, session.user.id, nickname))) {
+    return { sameName: nickname };
+  }
 
   try {
     await prisma.$transaction(async (tx) => {

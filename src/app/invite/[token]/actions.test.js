@@ -18,6 +18,7 @@ vi.mock("@/lib/prisma", () => {
     participant: {
       findFirst: async ({ where }) =>
         db.participants.find((p) => p.projectId === where.projectId && p.userId === where.userId) ?? null,
+      findMany: async ({ where }) => db.participants.filter((p) => p.projectId === where.projectId && Boolean(p.retired) === where.retired),
       create: async ({ data }) => {
         if (db.participants.some((p) => p.projectId === data.projectId && p.userId === data.userId)) {
           throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
@@ -81,6 +82,38 @@ describe("joinProject", () => {
     session.current = { user: { id: "u1", nickname: "たろう" } };
     expect((await joinProject("expired-token")).error).toContain("招待リンクが見つかりません");
     expect(db.participants).toEqual([]);
+  });
+});
+
+describe("ゲストなどで、同じ名前の人がすでにいるとき", () => {
+  beforeEach(() => {
+    db.participants.push({ id: "guest", projectId: "trip", userId: null, name: "たろう", guestCodeHash: "x", retired: false });
+  });
+
+  it("参加する前に、前に参加した人かどうかを聞く", async () => {
+    expect(await joinProject("valid-token")).toEqual({ sameName: "たろう" });
+    expect(db.participants).toHaveLength(1);
+  });
+
+  it("別の人だと答えたら、別のメンバーとして参加する", async () => {
+    expect(await followRedirect(joinProject("valid-token", true))).toBe("/projects/trip");
+    expect(db.participants).toHaveLength(2);
+  });
+
+  it("自分がもう参加しているなら、聞かずにプロジェクトを開く", async () => {
+    db.participants.push({ id: "me", projectId: "trip", userId: "u1", name: "たろう", retired: false });
+    expect(await followRedirect(joinProject("valid-token"))).toBe("/projects/trip");
+  });
+
+  it("はじめてログインした人には、ニックネームを保存する前に聞く", async () => {
+    session.current = { user: { id: "u2", nickname: null } };
+    expect(await setNicknameAndJoin("valid-token", form("たろう"))).toEqual({ sameName: "たろう" });
+    expect(db.users.find((u) => u.id === "u2").nickname).toBeNull();
+
+    const confirmed = form("たろう");
+    confirmed.append("confirmed", "1");
+    expect(await followRedirect(setNicknameAndJoin("valid-token", confirmed))).toBe("/projects/trip");
+    expect(db.participants).toHaveLength(2);
   });
 });
 
