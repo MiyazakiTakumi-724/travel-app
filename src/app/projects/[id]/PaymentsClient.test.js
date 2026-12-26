@@ -78,6 +78,38 @@ describe("精算に入れない支払い", () => {
   });
 });
 
+describe("支払いを直せる人", () => {
+  const payments = [
+    { id: "a", payerId: "まさのり", createdById: "まさのり", memo: "食材", amount: 6000 },
+    { id: "b", payerId: "まさのり", createdById: "はなこ", memo: "炭", amount: 1000 },
+  ];
+  const ONLY_ADDER = "直せるのは、追加した人と幹事だけです";
+
+  it("幹事でない人には、自分が追加した支払いだけに、編集とチェックを出す", () => {
+    const html = render({ payments }, "はなこ");
+    expect(html).toContain("食材");
+    expect(html).not.toContain("「食材」を編集");
+    expect(html).not.toContain("「食材」を精算に入れない");
+    expect(html).toContain("「炭」を編集");
+    expect(html).toContain("「炭」を精算に入れない");
+    expect(html).toContain(ONLY_ADDER);
+  });
+
+  it("幹事には、全部の支払いに編集とチェックを出す", () => {
+    const html = render({ payments });
+    for (const memo of ["食材", "炭"]) {
+      expect(html).toContain(`「${memo}」を編集`);
+      expect(html).toContain(`「${memo}」を精算に入れない`);
+    }
+    expect(html).not.toContain(ONLY_ADDER);
+  });
+
+  it("直せる支払いが1つもなければ、チェックの説明は出さない", () => {
+    expect(render({ payments: [payments[0]] }, "はなこ")).not.toContain("左のチェックを付けると");
+    expect(render({ payments }, "はなこ")).toContain("左のチェックを付けると");
+  });
+});
+
 describe("100円単位にまるめる", () => {
   const participants = [member("まさのり", { isOwner: true }), member("はなこ"), member("部長")];
   const payments = [{ id: "a", payerId: "まさのり", memo: "食材", amount: 10000 }];

@@ -7,6 +7,7 @@ import { INVALID_INPUT, OWNER_ONLY } from "@/lib/access";
 import { requireOwner, requireParticipant } from "@/lib/actor";
 import { parseProjectForm } from "@/lib/projectInput";
 import { parsePaymentForm } from "@/lib/paymentInput";
+import { canEditPayment } from "@/lib/payments";
 import { isNobodyPaying, isWeight } from "@/lib/split";
 import { withProjectTx } from "@/lib/projectTx";
 import { confirmIfAllAgreed, resetAnswers } from "@/lib/scheduleServer";
@@ -17,6 +18,7 @@ import { parseRestoredDate } from "@/lib/restore";
 
 const NOBODY_PAYS = { error: "負担する人を1人以上選んでください" };
 const PAYMENT_NOT_FOUND = { error: "この支払いはすでに削除されています。保存できませんでした" };
+const PAYMENT_NOT_YOURS = { error: "この支払いを変更できるのは、追加した人と幹事だけです" };
 const MEMBER_NOT_FOUND = { error: "メンバーが見つかりません" };
 
 export async function editProject(projectId, formData) {
@@ -241,8 +243,24 @@ async function checkPaymentPeople(projectId, data) {
   return null;
 }
 
+// 支払いを直せる人（追加した人か幹事）でなければエラーを返す
+async function requirePaymentEditor(projectId, paymentId) {
+  const actor = await requireParticipant(projectId);
+  if (actor.error) return actor;
+  if (!isId(paymentId)) return { error: INVALID_INPUT };
+
+  const payment = await prisma.payment.findFirst({ where: { id: paymentId, projectId } });
+  if (!payment) {
+    // 消えた支払いが一覧に残らないように読み直す
+    revalidatePath(`/projects/${projectId}`);
+    return { error: PAYMENT_NOT_FOUND };
+  }
+  if (!canEditPayment(payment, actor.participant)) return { error: PAYMENT_NOT_YOURS };
+  return actor;
+}
+
 export async function addPayment(projectId, formData) {
-  const { error: actorError } = await requireParticipant(projectId);
+  const { participant: actor, error: actorError } = await requireParticipant(projectId);
   if (actorError) return actorError;
 
   const { data, error } = parsePaymentForm(formData);
@@ -250,16 +268,15 @@ export async function addPayment(projectId, formData) {
   const peopleError = await checkPaymentPeople(projectId, data);
   if (peopleError) return peopleError;
 
-  await prisma.payment.create({ data: { ...data, projectId } });
+  await prisma.payment.create({ data: { ...data, createdById: actor.id, projectId } });
 
   revalidatePath(`/projects/${projectId}`);
   return { ok: true };
 }
 
 export async function editPayment(projectId, paymentId, formData) {
-  const { error: actorError } = await requireParticipant(projectId);
+  const { error: actorError } = await requirePaymentEditor(projectId, paymentId);
   if (actorError) return actorError;
-  if (!isId(paymentId)) return INVALID_INPUT;
 
   const { data, error } = parsePaymentForm(formData);
   if (error) return { error };
@@ -274,11 +291,11 @@ export async function editPayment(projectId, paymentId, formData) {
   return { ok: true };
 }
 
-// 支払いを、精算に入れない（差し入れなど）・入れる に切り替える。記録と同じく、メンバーなら誰でもできる
+// 支払いを、精算に入れない（差し入れなど）・入れる に切り替える。みんなの金額が変わるので、編集と同じ人だけができる
 export async function setPaymentExcluded(projectId, paymentId, excluded) {
-  const { error: actorError } = await requireParticipant(projectId);
+  const { error: actorError } = await requirePaymentEditor(projectId, paymentId);
   if (actorError) return actorError;
-  if (!isId(paymentId) || typeof excluded !== "boolean") return INVALID_INPUT;
+  if (typeof excluded !== "boolean") return INVALID_INPUT;
 
   const { count } = await prisma.payment.updateMany({ where: { id: paymentId, projectId }, data: { excluded } });
 
@@ -289,7 +306,7 @@ export async function setPaymentExcluded(projectId, paymentId, excluded) {
 
 // 削除を「元に戻す」ときに、同じIDと作成日時のまま作り直す（一覧の並び順も元どおりになる）
 export async function restorePayment(projectId, payment) {
-  const { error: actorError } = await requireParticipant(projectId);
+  const { participant: actor, error: actorError } = await requireParticipant(projectId);
   if (actorError) return actorError;
 
   const amount = Number(payment?.amount);
@@ -312,6 +329,11 @@ export async function restorePayment(projectId, payment) {
   const memberIds = new Set((await loadSplitMembers(projectId)).map((p) => p.id));
   if (!memberIds.has(payment.payerId)) return INVALID_INPUT;
 
+  // 幹事は、ほかの人が追加した支払いも消せるので、追加した人も元に戻す（もう抜けていたら、なしにする）。
+  // 幹事でない人が消せるのは、自分が追加した支払いだけ
+  const originalCreator = memberIds.has(payment.createdById) ? payment.createdById : null;
+  const createdById = actor.isOwner ? originalCreator : actor.id;
+
   const exists = await prisma.payment.findUnique({ where: { id: payment.id } });
   // すでにある（二重に押された）ときは、元に戻せている状態なので成功扱い
   if (exists) return { ok: true };
@@ -320,6 +342,7 @@ export async function restorePayment(projectId, payment) {
     data: {
       id: payment.id,
       payerId: payment.payerId,
+      createdById,
       memo,
       amount,
       excluded: payment.excluded === true,
@@ -336,9 +359,10 @@ export async function restorePayment(projectId, payment) {
 }
 
 export async function deletePayment(projectId, paymentId) {
-  const { error: actorError } = await requireParticipant(projectId);
+  const { error: actorError } = await requirePaymentEditor(projectId, paymentId);
+  // ほかの人が先に消していたときは、消えているので成功扱い
+  if (actorError === PAYMENT_NOT_FOUND) return { ok: true };
   if (actorError) return actorError;
-  if (!isId(paymentId)) return INVALID_INPUT;
 
   await prisma.payment.deleteMany({
     where: { id: paymentId, projectId },

@@ -16,7 +16,7 @@ import PaymentFormModal from "./PaymentFormModal";
 import PaymentRow from "./PaymentRow";
 import InviteLinkBox from "./InviteLinkBox";
 import { buildDisplayNames, calculateSettlements, countedPayments } from "@/lib/settlement";
-import { applyPaymentChange, filterPayments } from "@/lib/payments";
+import { applyPaymentChange, canEditPayment, filterPayments } from "@/lib/payments";
 import { parsePaymentForm } from "@/lib/paymentInput";
 import { isEvenSplit } from "@/lib/split";
 import { useAutoRefresh } from "@/lib/useAutoRefresh";
@@ -141,6 +141,7 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
         payments: [
           {
             id: `pending-${Date.now()}`,
+            createdById: currentParticipantId,
             ...parsePaymentForm(formData).data,
           },
         ],
@@ -274,6 +275,10 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
   const hasExcluded = payments.some((payment) => payment.excluded);
   const visiblePayments = filterPayments(payments, { payerIds: payerFilter, hideExcluded });
   const isFiltered = payerFilter.length > 0;
+  // 直せるのは、自分が追加した支払いだけ（幹事は全部）
+  const canEdit = (payment) => canEditPayment(payment, { id: currentParticipantId, isOwner });
+  const canEditAny = visiblePayments.some(canEdit);
+  const canEditAll = visiblePayments.every(canEdit);
   // 精算レシートの合計と合うよう、精算に入れない支払いは足さない
   const totalAmount = countedPayments(visiblePayments).reduce((sum, payment) => sum + payment.amount, 0);
 
@@ -479,6 +484,8 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
                   payment={payment}
                   payerName={displayNames.get(payment.payerId) ?? "不明"}
                   isUneven={!isEvenSplit(payment, project.participants)}
+                  canEdit={canEdit(payment)}
+                  hasCheckColumn={canEditAny}
                   onEdit={setEditingPayment}
                   onToggleExcluded={handleToggleExcluded}
                 />
@@ -488,9 +495,10 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
 
           {payments.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-x-4">
-              <p className="phrase text-xs leading-relaxed text-ink-muted">
-                差し入れなどは、左のチェックを付けると精算から外せます。
-              </p>
+              <div className="phrase text-xs leading-relaxed text-ink-muted">
+                {canEditAny && <p>差し入れなどは、左のチェックを付けると精算から外せます。</p>}
+                {!canEditAll && <p>支払いを直せるのは、追加した人と幹事だけです。</p>}
+              </div>
               {hasExcluded && (
                 <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-bold text-ink-sub">
                   <input

@@ -19,6 +19,11 @@ export function applyPaymentChange(payments, change) {
   }
 }
 
+// 支払いを直せるか（編集・削除・「精算に入れない」の切り替え）。追加した人と幹事だけ。画面とサーバーの両方で使う
+export function canEditPayment(payment, { id, isOwner }) {
+  return Boolean(isOwner) || (Boolean(payment.createdById) && payment.createdById === id);
+}
+
 // 支払い記録の絞り込み。payerIds に入っている人の支払いだけにする（空なら全員分）。
 // hideExcluded なら、精算に入れない支払いも隠す
 export function filterPayments(payments, { payerIds = [], hideExcluded = false } = {}) {
