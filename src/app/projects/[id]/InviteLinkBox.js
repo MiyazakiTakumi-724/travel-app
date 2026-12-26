@@ -6,6 +6,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { resetInviteLink } from "./actions";
 import { runServerAction } from "@/lib/runServerAction";
 import { shareOrCopy } from "@/lib/share";
+import { wordsOf } from "@/lib/projectKind";
 import { useCanShare, useOrigin } from "@/lib/useBrowser";
 
 // 招待リンクの URL と、送る（スマホ）・コピー（PC）のボタン。
@@ -23,7 +24,7 @@ export default function InviteLinkBox({ project, isOwner = false, allowReset = f
     setMessage(null);
     const result = await shareOrCopy({
       title: `${project.title}の招待`,
-      text: `旅行清算アプリの「${project.title}」に参加してください`,
+      text: wordsOf(project).inviteMessage(project.title),
       url: inviteUrl,
     });
     if (result === "copied") {

@@ -6,6 +6,7 @@ import { primaryButtonClass, textButtonClass, textFieldClass } from "@/component
 import { formatShortDate } from "@/lib/dates";
 import { groupByDay } from "@/lib/itinerary";
 import { LIMITS } from "@/lib/limits";
+import { isOneDay, wordsOf } from "@/lib/projectKind";
 
 // 予定の変更を、サーバーの応答を待たずに画面へ反映する
 function applyItemChange(items, change) {
@@ -148,22 +149,23 @@ export default function ItinerarySection({ project, save }) {
     });
   };
 
+  const words = wordsOf(project);
   const days = groupByDay(items, { days: project.days, startDate: project.startDate });
 
   return (
     <section className="flex flex-col gap-3.5" aria-labelledby="itinerary">
       <div className="flex flex-col gap-0.5">
         <h3 id="itinerary" className="text-lg font-bold">
-          旅行の予定
+          {words.itinerary}
         </h3>
-        <p className="text-sm leading-relaxed text-ink-sub">集合時間や行きたい場所など、メンバーみんなで書き込めます。</p>
+        <p className="text-sm leading-relaxed text-ink-sub">{words.itineraryNote}</p>
       </div>
 
       <ol className="flex flex-col gap-3">
         {days.map((day) => (
           <li key={day.dayIndex} className="rounded-xl bg-paper px-4 py-3.5">
             <p className="flex items-baseline gap-2">
-              <span className="heading text-base">{day.dayIndex}日目</span>
+              {!isOneDay(project) && <span className="heading text-base">{day.dayIndex}日目</span>}
               {day.date && <span className="text-sm font-bold text-ink-sub">{formatShortDate(day.date)}</span>}
             </p>
 

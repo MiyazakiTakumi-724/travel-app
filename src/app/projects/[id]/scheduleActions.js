@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { INVALID_INPUT } from "@/lib/access";
 import { requireOwner as requireOwnerActor, requireParticipant } from "@/lib/actor";
 import { daysBetween, isValidDate } from "@/lib/dates";
+import { wordsOf } from "@/lib/projectKind";
 import { withProjectTx } from "@/lib/projectTx";
 import { ANSWERS, fitsInRange, schedulePhase } from "@/lib/schedule";
 import { confirmIfAllAgreed, resetAnswers } from "@/lib/scheduleServer";
@@ -173,7 +174,7 @@ export async function reopenSchedule(projectId) {
 
   const result = await withProjectTx(projectId, actor.id, { ownerOnly: true }, async (tx, project) => {
     if (!project.days || !project.rangeStart || !project.rangeEnd) {
-      return { error: "編集で「これから決める」を選び、旅行の日数と期間を入れてください" };
+      return { error: `編集で「これから決める」を選び、${wordsOf(project).scheduleInputs}を入れてください` };
     }
     await resetAnswers(projectId, tx);
     await tx.project.update({

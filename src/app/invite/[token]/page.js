@@ -9,6 +9,7 @@ import InviteChoice from "./InviteChoice";
 import InviteConfirm from "./InviteConfirm";
 import { formatTripPeriod } from "@/lib/format";
 import { OG_IMAGE } from "@/lib/ogImage";
+import { wordsOf } from "@/lib/projectKind";
 
 // 招待リンクの鍵から、プロジェクトと参加中のメンバー（名前と幹事かどうか）を読む
 // 同じリクエスト内の generateMetadata とページ本体でクエリを1回にまとめる
@@ -22,6 +23,7 @@ const loadInvite = cache((token) =>
 // 招待画面と、LINE などのリンクのプレビューに出す、旅行の内容
 function inviteDetails(project) {
   return {
+    placeLabel: wordsOf(project).place,
     destination: project.destination,
     period: formatTripPeriod(project),
     organizers: project.participants.filter((p) => p.isOwner).map((p) => p.name).join("、"),
@@ -36,7 +38,7 @@ export async function generateMetadata({ params }) {
   if (!project) return { title: "招待リンクが使えません | 旅行清算アプリ", robots: { index: false } };
 
   const details = inviteDetails(project);
-  const title = `「${project.title}」に参加しよう`;
+  const title = wordsOf(project).inviteTitle(project.title);
   const description = `${[details.destination, details.period].filter(Boolean).join("・")}。旅行清算アプリで、日程調整と支払いの記録・精算をみんなで共有します。`;
   return {
     title: `${title} | 旅行清算アプリ`,

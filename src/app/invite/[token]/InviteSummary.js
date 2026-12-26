@@ -1,7 +1,7 @@
 // 招待画面に出す旅行の内容。似た名前の旅行があっても見分けられるよう、目的地・日程・幹事・人数を並べる
 export default function InviteSummary({ details }) {
   const rows = [
-    ["目的地", details.destination || "未定"],
+    [details.placeLabel, details.destination || "未定"],
     ["日程", details.period],
     ["幹事", details.organizers || "—"],
     ["メンバー", `${details.memberCount}人が参加中`],

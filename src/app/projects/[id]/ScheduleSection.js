@@ -15,6 +15,7 @@ import { CheckIcon } from "@/components/icons";
 import ItinerarySection from "./ItinerarySection";
 import { fieldLabelClass, primaryButtonClass, textButtonClass, textFieldClass } from "@/components/ui";
 import { addDays, daysBetween, dayKind, eachDay, formatDays, formatShortDate, formatTripDates, holidayName, parseDate } from "@/lib/dates";
+import { isOneDay, wordsOf } from "@/lib/projectKind";
 import { availableCount, filterDatesWithAvailability, fitsInRange, schedulePhase, tallyAnswers, tripEndDate } from "@/lib/schedule";
 
 const WEEKDAY_LABELS = ["日", "月", "火", "水", "木", "金", "土"];
@@ -45,6 +46,8 @@ export default function ScheduleSection({ project, currentParticipantId, isOwner
   const [confirmDialog, confirm] = useConfirm();
   const [hideZeroDays, setHideZeroDays] = useState(false);
   const days = project.days;
+  const words = wordsOf(project);
+  const oneDay = isOneDay(project);
   const participants = project.participants;
   const me = participants.find((p) => p.id === currentParticipantId);
 
@@ -132,7 +135,9 @@ export default function ScheduleSection({ project, currentParticipantId, isOwner
             </p>
           </div>
           <div className="ticket-bottom flex items-center justify-between gap-3 px-6.5 pt-4 pb-5 text-sm text-ink-sub">
-            <span className="font-bold text-ink">{formatDays(decidedDays)}</span>
+            <span className="min-w-0 font-bold wrap-break-word text-ink">
+              {oneDay ? `${words.place}：${project.destination || "未定"}` : formatDays(decidedDays)}
+            </span>
             {isOwner && project.days && project.rangeStart && project.rangeEnd && (
               <button onClick={reopen} className={`${textButtonClass} -mr-2.5 hover:text-pay`}>
                 日程を決め直す
@@ -153,8 +158,8 @@ export default function ScheduleSection({ project, currentParticipantId, isOwner
         <h3 className="font-bold">日程調整が始まっていません</h3>
         <p className="text-sm leading-relaxed text-ink-sub">
           {isOwner
-            ? "右上の「編集」で、日程を「これから決める」にして、旅行の日数と行ける日を聞く期間を入れてください。"
-            : "幹事が旅行の日数と期間を決めると、日程調整が始まります。"}
+            ? `右上の「編集」で、日程を「これから決める」にして、${words.scheduleInputs}を入れてください。`
+            : `幹事が${words.scheduleInputs}を決めると、日程調整が始まります。`}
         </p>
       </div>
     );
@@ -173,7 +178,12 @@ export default function ScheduleSection({ project, currentParticipantId, isOwner
       {/* 今の段階 */}
       <div className="flex flex-col gap-3 rounded-xl bg-paper px-5 py-4.5">
         <p className="text-sm text-ink-sub">
-          <b className="text-ink">{formatDays(days)}</b>・{formatTripDates(project.rangeStart, project.rangeEnd)} の中で調整中
+          {!oneDay && (
+            <>
+              <b className="text-ink">{formatDays(days)}</b>・
+            </>
+          )}
+          {formatTripDates(project.rangeStart, project.rangeEnd)} の中で調整中
         </p>
         <ol className="grid grid-cols-3 gap-2 text-center text-xs font-bold">
           {STEPS.map((step, index) => (
@@ -340,10 +350,11 @@ function ChooseSchedule({ project, onPropose }) {
     }
   };
   const valid = Boolean(parseDate(startDate)) && fitsInRange(startDate, project);
+  const words = wordsOf(project);
 
   return (
     <section className="flex scroll-mt-4 flex-col gap-3.5" aria-labelledby="choose">
-      <SectionTitle id="choose" note="全員の提出が終わりました。上の表でみんなの行ける日を見て、出発日を選んでください。">
+      <SectionTitle id="choose" note={`全員の提出が終わりました。上の表でみんなの行ける日を見て、${words.startDate}を選んでください。`}>
         日程を仮決定する
       </SectionTitle>
       <form
@@ -353,7 +364,7 @@ function ChooseSchedule({ project, onPropose }) {
         }}
         className="flex flex-col gap-3 rounded-xl bg-paper px-4.5 py-4">
         <label className="flex flex-col gap-1.5">
-          <span className={fieldLabelClass}>出発日</span>
+          <span className={fieldLabelClass}>{words.startDate}</span>
           <input
             type="date"
             value={startDate}
@@ -367,10 +378,10 @@ function ChooseSchedule({ project, onPropose }) {
         {valid ? (
           <p className="font-bold">
             {formatTripDates(startDate, tripEndDate(startDate, project.days))}
-            <span className="ml-2 text-sm font-normal text-ink-sub">{formatDays(project.days)}</span>
+            {!isOneDay(project) && <span className="ml-2 text-sm font-normal text-ink-sub">{formatDays(project.days)}</span>}
           </p>
         ) : (
-          <p className="text-sm font-bold text-pay">期間の中に収まる出発日を選んでください</p>
+          <p className="text-sm font-bold text-pay">期間の中に収まる{words.startDate}を選んでください</p>
         )}
         <button type="submit" disabled={!valid} className={`${primaryButtonClass} min-h-12`}>
           この日程で仮決定する

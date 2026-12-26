@@ -10,6 +10,7 @@ import ProjectFormFields from "@/components/ProjectFormFields";
 import { PlusIcon } from "@/components/icons";
 import { primaryButtonClass, textButtonClass } from "@/components/ui";
 import { formatTripPeriod } from "@/lib/format";
+import { wordsOf } from "@/lib/projectKind";
 import { useAutoRefresh } from "@/lib/useAutoRefresh";
 import { runServerAction } from "@/lib/runServerAction";
 
@@ -24,7 +25,7 @@ function ProjectCard({ project, note }) {
       className="group flex flex-col text-ink drop-shadow-[0_12px_16px_rgb(21_128_196/0.12)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
       <div className="ticket-top px-7 pt-6 pb-4.5">
         <h2 className="truncate heading text-[22px] transition-colors group-hover:text-primary">{project.title}</h2>
-        <p className="mt-1 truncate font-normal text-ink-sub">{project.destination || "目的地未定"}</p>
+        <p className="mt-1 truncate font-normal text-ink-sub">{project.destination || `${wordsOf(project).place}未定`}</p>
       </div>
       <div className="ticket-bottom flex justify-between gap-4 px-7 pt-3.5 pb-5 text-sm text-ink-sub">
         <span className="font-bold text-ink">{formatTripPeriod(project)}</span>

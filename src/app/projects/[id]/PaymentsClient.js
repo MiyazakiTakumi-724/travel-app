@@ -20,6 +20,7 @@ import { applyPaymentChange, filterPayments } from "@/lib/payments";
 import { useAutoRefresh } from "@/lib/useAutoRefresh";
 import { runServerAction } from "@/lib/runServerAction";
 import { myScheduleTodo } from "@/lib/schedule";
+import { wordsOf } from "@/lib/projectKind";
 
 // 日程タブに付ける赤い点（自分がやることがあるとき）
 function TodoDot() {
@@ -42,6 +43,7 @@ const TABS = [
 export default function PaymentsClient({ project, currentParticipantId, isOwner, isGuest = false }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const words = wordsOf(project);
 
   // 開いているタブ。URL（?tab=）にも残して、再読み込みしても同じタブに戻れるようにする。
   // 指定がなければ、日程を調整中なら日程調整、日程が決まっていれば支払いから始める
@@ -209,7 +211,7 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
   const handleDeleteProject = async () => {
     const ok = await confirm({
       title: `「${project.title}」を削除しますか？`,
-      message: "支払い記録・日程・旅行の予定もすべて削除され、元に戻せません。",
+      message: `支払い記録・日程・${words.itinerary}もすべて削除され、元に戻せません。`,
       confirmLabel: "削除する",
       danger: true,
     });
@@ -304,7 +306,7 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
               {project.title}
             </h1>
             <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-sm font-normal text-ink-sub sm:text-base">
-              <span>{project.destination || "目的地未定"}</span>
+              <span>{project.destination || `${words.place}未定`}</span>
               <span>{formatTripPeriod(project)}</span>
             </div>
           </div>
@@ -361,9 +363,9 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
           {activeMemberCount <= 1 && (
             <div className="mb-8 flex flex-col gap-3 rounded-xl border-2 border-dashed border-line-dashed px-4.5 py-4">
               <div>
-                <p className="font-bold">まずは友達を招待しましょう</p>
+                <p className="font-bold">{words.inviteFirst}</p>
                 <p className="phrase mt-0.5 text-sm leading-relaxed text-ink-sub">
-                  まだメンバーがあなただけです。招待リンクを送ると、友達が参加して行ける日を出せるようになります。
+                  まだメンバーがあなただけです。{words.inviteFirstNote}
                 </p>
               </div>
               <InviteLinkBox project={project} />
@@ -519,6 +521,7 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
           participants={project.participants}
           displayNames={displayNames}
           defaultPayerId={currentParticipantId}
+          memoExample={words.memoExample}
           onSubmit={handleAddPayment}
           onCancel={() => setIsOpen(false)}
           isPending={isPending}
@@ -532,6 +535,7 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
           participants={project.participants}
           displayNames={displayNames}
           defaultValues={editingPayment}
+          memoExample={words.memoExample}
           onSubmit={handleEditPayment}
           onCancel={() => setEditingPayment(null)}
           onDelete={handleDeletePayment}
@@ -578,7 +582,7 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
       {isInviting && (
         <Modal
           title="メンバーを招待"
-          description="招待リンクを送ると、友達がGoogleでログインするか、ゲストとしてメンバーになれます。"
+          description={words.inviteNote}
           onClose={() => setIsInviting(false)}>
           <InviteLinkBox project={project} />
         </Modal>

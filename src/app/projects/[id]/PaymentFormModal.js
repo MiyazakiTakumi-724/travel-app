@@ -6,7 +6,7 @@ import { fieldLabelClass, textFieldClass } from "@/components/ui";
 import { LIMITS } from "@/lib/limits";
 
 // 支払いの記録・編集のシート。金額・内容・支払者（1人）を入れる
-export default function PaymentFormModal({ title, participants, displayNames, defaultValues, defaultPayerId, onSubmit, onCancel, onDelete, isPending, submitLabel }) {
+export default function PaymentFormModal({ title, participants, displayNames, defaultValues, defaultPayerId, memoExample, onSubmit, onCancel, onDelete, isPending, submitLabel }) {
   // 新規のときは自分を支払者にしておく（自分で払った分を記録することが一番多いため）
   const [payer, setPayer] = useState(defaultValues?.payerId ?? defaultPayerId ?? participants[0]?.id ?? "");
   // 退会済みの人は、新しく支払者には選べない（編集している支払いの支払者だけは残す）
@@ -49,7 +49,7 @@ export default function PaymentFormModal({ title, participants, displayNames, de
             defaultValue={defaultValues?.memo}
             maxLength={LIMITS.memo}
             className={textFieldClass}
-            placeholder="例：夕食、レンタカー"
+            placeholder={memoExample}
           />
         </label>
 

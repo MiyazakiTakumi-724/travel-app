@@ -11,6 +11,7 @@ import { logoutGuest, reissueGuestCode, startGuestClaim } from "@/app/guestActio
 import { leaveProject, makeOrganizer, removeParticipant, stepDownOrganizer } from "./actions";
 import InviteLinkBox from "./InviteLinkBox";
 import { runServerAction } from "@/lib/runServerAction";
+import { wordsOf } from "@/lib/projectKind";
 
 const BADGE_CLASS = {
   organizer: "bg-sky-ground text-ink-sub",
@@ -284,7 +285,7 @@ export default function MembersPanel({ project, displayNames, payments, currentP
 
       <div className="flex flex-col gap-2.5 rounded-xl border-2 border-dashed border-line-dashed px-4.5 py-4">
         <p className="phrase text-sm leading-relaxed text-ink-sub">
-          招待リンクを送ると、友達がGoogleでログインするか、ゲストとしてメンバーになれます。
+          {wordsOf(project).inviteNote}
         </p>
         <InviteLinkBox project={project} isOwner={isOwner} allowReset />
       </div>

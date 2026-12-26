@@ -154,7 +154,7 @@ export async function listBrowserGuestProjects({ exceptProjectIds = [] } = {}) {
 
   const projects = await prisma.project.findMany({
     where: { id: { in: [...byProject.keys()] } },
-    select: { id: true, title: true, destination: true, startDate: true, endDate: true, days: true, tentativeStart: true },
+    select: { id: true, kind: true, title: true, destination: true, startDate: true, endDate: true, days: true, tentativeStart: true },
     orderBy: { createdAt: "desc" },
   });
   return projects.map((project) => ({ ...project, nickname: byProject.get(project.id).name }));

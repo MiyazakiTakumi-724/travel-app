@@ -10,7 +10,7 @@ const form = (values) => {
 describe("parseProjectForm", () => {
   it("日程が決まっているときは、開始日・終了日と日数を保存する", () => {
     expect(parseProjectForm(form({ title: " 沖縄旅行 ", destination: "那覇", startDate: "2026-08-10", endDate: "2026-08-13" }))).toEqual({
-      data: { title: "沖縄旅行", destination: "那覇", startDate: "2026-08-10", endDate: "2026-08-13", days: 4 },
+      data: { kind: "trip", title: "沖縄旅行", destination: "那覇", startDate: "2026-08-10", endDate: "2026-08-13", days: 4 },
     });
   });
 
@@ -18,7 +18,7 @@ describe("parseProjectForm", () => {
 
   it("これから決めるときは、日数と期間を保存して日付は空にする", () => {
     expect(parseProjectForm(form({ ...undecided, startDate: "2026-08-10" }))).toEqual({
-      data: { title: "沖縄旅行", destination: "", startDate: "", endDate: "", days: 3, rangeStart: "2026-08-01", rangeEnd: "2026-08-31" },
+      data: { kind: "trip", title: "沖縄旅行", destination: "", startDate: "", endDate: "", days: 3, rangeStart: "2026-08-01", rangeEnd: "2026-08-31" },
     });
   });
 
@@ -51,5 +51,27 @@ describe("parseProjectForm", () => {
   it("タイトルが空・長すぎるときはエラー", () => {
     expect(parseProjectForm(form({ title: "  " })).error).toBe("タイトルを入力してください");
     expect(parseProjectForm(form({ title: "あ".repeat(31) })).error).toContain("30文字以内");
+  });
+
+  describe("種類が「その他」のとき（1日だけ）", () => {
+    const other = { kind: "other", title: "バーベキュー" };
+
+    it("日にちが決まっていれば、終わりも同じ日にする（終了日や日数が送られてきても使わない）", () => {
+      const sent = { ...other, dateMode: "fixed", startDate: "2027-05-03", endDate: "2027-05-05", days: "3" };
+      expect(parseProjectForm(form(sent)).data).toMatchObject({ kind: "other", startDate: "2027-05-03", endDate: "2027-05-03", days: 1 });
+    });
+
+    it("これから決めるときも、日数はいつも1日にする", () => {
+      const sent = { ...other, dateMode: "undecided", days: "3", rangeStart: "2027-05-01", rangeEnd: "2027-05-01" };
+      expect(parseProjectForm(form(sent)).data).toMatchObject({ days: 1, rangeStart: "2027-05-01", rangeEnd: "2027-05-01" });
+    });
+
+    it("日にちが空なら、未定のまま作れる", () => {
+      expect(parseProjectForm(form({ ...other, dateMode: "fixed" })).data).toMatchObject({ startDate: "", endDate: "" });
+    });
+  });
+
+  it("知らない種類は受け付けない", () => {
+    expect(parseProjectForm(form({ title: "沖縄旅行", kind: "admin" })).error).toBe("種類を選んでください");
   });
 });
