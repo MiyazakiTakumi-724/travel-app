@@ -2,8 +2,8 @@ import { auth } from "@/auth";
 import { redirectToLogin } from "@/lib/loginRedirect";
 import { prisma } from "@/lib/prisma";
 import { listBrowserGuestProjects } from "@/lib/guestSession";
-import ProjectsList from "./ProjectsList";
-import NicknameOverlay from "./NicknameOverlay";
+import ProjectsList from "../ProjectsList";
+import NicknameOverlay from "../NicknameOverlay";
 
 export default async function ProjectsPage() {
   const session = await auth();

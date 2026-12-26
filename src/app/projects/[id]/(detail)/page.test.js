@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => ({
     throw Object.assign(new Error("NEXT_REDIRECT"), { path });
   },
 }));
-vi.mock("./PaymentsClient", () => ({ default: () => null }));
+vi.mock("../PaymentsClient", () => ({ default: () => null }));
 
 const db = {};
 vi.mock("@/lib/prisma", () => {

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getActor } from "@/lib/actor";
 import { redirectToLogin } from "@/lib/loginRedirect";
-import PaymentsClient from "./PaymentsClient";
+import PaymentsClient from "../PaymentsClient";
 
 export default async function ProjectDetailPage({ params, searchParams }) {
   const { id } = await params;
