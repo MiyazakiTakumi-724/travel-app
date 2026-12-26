@@ -29,7 +29,7 @@ const STEPS = [
 function SectionTitle({ children, note, id }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <h3 id={id} className="text-lg font-black">
+      <h3 id={id} className="text-lg font-bold">
         {children}
       </h3>
       {note && <p className="text-sm leading-relaxed text-ink-sub">{note}</p>}
@@ -150,7 +150,7 @@ export default function ScheduleSection({ project, currentParticipantId, isOwner
   if (phase === "notStarted") {
     return (
       <div className="flex flex-col items-center gap-2 rounded-xl bg-paper px-6 py-10 text-center">
-        <h3 className="font-black">日程調整が始まっていません</h3>
+        <h3 className="font-bold">日程調整が始まっていません</h3>
         <p className="text-sm leading-relaxed text-ink-sub">
           {isOwner
             ? "右上の「編集」で、日程を「これから決める」にして、旅行の日数と行ける日を聞く期間を入れてください。"
@@ -227,7 +227,7 @@ export default function ScheduleSection({ project, currentParticipantId, isOwner
 
       {phase === "choosing" && !isOwner && (
         <div className="flex flex-col items-center gap-2 rounded-xl bg-paper px-6 py-8 text-center">
-          <h3 className="font-black">全員の提出が終わりました</h3>
+          <h3 className="font-bold">全員の提出が終わりました</h3>
           <p className="text-sm leading-relaxed text-ink-sub">幹事がみんなの行ける日を見て、日程を仮決定するのを待っています。</p>
         </div>
       )}
@@ -367,7 +367,7 @@ function ChooseSchedule({ project, onPropose }) {
         {valid ? (
           <p className="font-bold">
             {formatTripDates(startDate, tripEndDate(startDate, project.days))}
-            <span className="ml-2 text-sm font-medium text-ink-sub">{formatDays(project.days)}</span>
+            <span className="ml-2 text-sm font-normal text-ink-sub">{formatDays(project.days)}</span>
           </p>
         ) : (
           <p className="text-sm font-bold text-pay">期間の中に収まる出発日を選んでください</p>

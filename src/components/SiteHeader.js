@@ -42,7 +42,7 @@ export function GuideLink() {
       className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-primary transition-colors hover:text-primary-hover">
       <span
         aria-hidden="true"
-        className="grid size-4.5 place-items-center rounded-full border-2 border-current text-[11px] font-black leading-none">
+        className="grid size-4.5 place-items-center rounded-full border-2 border-current text-[11px] font-bold leading-none">
         ?
       </span>
       使い方

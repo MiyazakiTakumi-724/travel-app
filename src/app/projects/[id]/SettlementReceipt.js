@@ -47,7 +47,7 @@ export default function SettlementReceipt({ participants, payments, displayNames
   if (payments.length === 0) {
     return (
       <div className="flex flex-col items-center gap-3 rounded-xl bg-paper px-6 py-10 text-center">
-        <h2 className="font-black">まだ支払いがありません</h2>
+        <h2 className="font-bold">まだ支払いがありません</h2>
         <p className="text-sm leading-relaxed text-ink-sub">支払いを記録すると、誰が誰にいくら払えばいいかがここに表示されます。</p>
         <button onClick={onRecord} className={`${primaryButtonClass} mt-2 min-h-12 text-[15px]`}>
           <PlusIcon />

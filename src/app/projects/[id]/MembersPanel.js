@@ -173,7 +173,7 @@ export default function MembersPanel({ project, displayNames, payments, currentP
   return (
     <section id="panel-members" role="tabpanel" aria-labelledby="members-heading" className={className}>
       <div className="flex items-baseline justify-between gap-4">
-        <h2 id="members-heading" className="text-xl font-black">メンバー</h2>
+        <h2 id="members-heading" className="text-xl font-bold">メンバー</h2>
         <span className="text-sm text-ink-sub">{participants.length}人</span>
       </div>
 

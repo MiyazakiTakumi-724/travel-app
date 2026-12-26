@@ -16,7 +16,7 @@ export default function SiteFooter() {
         <ul className="flex flex-wrap gap-x-5 gap-y-1">
           {links.map((link) => (
             <li key={link.href}>
-              <Link href={link.href} className="inline-flex min-h-8 items-center font-medium transition-colors hover:text-primary">
+              <Link href={link.href} className="inline-flex min-h-8 items-center font-normal transition-colors hover:text-primary">
                 {link.label}
               </Link>
             </li>
@@ -26,7 +26,7 @@ export default function SiteFooter() {
               href={REPOSITORY_URL}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex min-h-8 items-center font-medium transition-colors hover:text-primary">
+              className="inline-flex min-h-8 items-center font-normal transition-colors hover:text-primary">
               ソースコード（GitHub）
             </a>
           </li>

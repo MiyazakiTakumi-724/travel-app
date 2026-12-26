@@ -54,7 +54,7 @@ export default function Modal({ title, description, onClose, children }) {
         <div className="mx-auto mb-3 h-1 w-10 rounded-sm bg-line-soft sm:hidden" aria-hidden="true" />
 
         <div className="mb-5 flex items-center justify-between gap-4">
-          <h2 id={titleId} className="text-xl font-black">
+          <h2 id={titleId} className="text-xl font-bold">
             {title}
           </h2>
           {onClose && (

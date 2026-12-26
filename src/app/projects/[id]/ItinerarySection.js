@@ -153,7 +153,7 @@ export default function ItinerarySection({ project, save }) {
   return (
     <section className="flex flex-col gap-3.5" aria-labelledby="itinerary">
       <div className="flex flex-col gap-0.5">
-        <h3 id="itinerary" className="text-lg font-black">
+        <h3 id="itinerary" className="text-lg font-bold">
           旅行の予定
         </h3>
         <p className="text-sm leading-relaxed text-ink-sub">集合時間や行きたい場所など、メンバーみんなで書き込めます。</p>

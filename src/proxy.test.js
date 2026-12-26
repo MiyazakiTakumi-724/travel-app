@@ -2,8 +2,8 @@ import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 import { proxy } from "./proxy";
 
-const run = () => {
-  const response = proxy(new NextRequest("https://example.com/projects"));
+const run = (init) => {
+  const response = proxy(new NextRequest("https://example.com/projects", init));
   const csp = response.headers.get("content-security-policy");
   const directives = Object.fromEntries(csp.split("; ").map((d) => [d.split(" ")[0], d.split(" ").slice(1)]));
   return { response, csp, directives };
@@ -24,6 +24,12 @@ describe("Content-Security-Policy", () => {
   it("Next.js が自分のスクリプトに番号を付けられるよう、同じ内容をリクエストにも入れる", () => {
     const { response, csp } = run();
     expect(response.headers.get("x-middleware-request-content-security-policy")).toBe(csp);
+  });
+
+  it("画面が自分のスクリプトに付けられるよう、番号だけもリクエストに入れる（外から送られた値は使わない）", () => {
+    const { response, directives } = run({ headers: { "x-nonce": "from-outside" } });
+    const nonce = response.headers.get("x-middleware-request-x-nonce");
+    expect(directives["script-src"]).toContain(`'nonce-${nonce}'`);
   });
 
   it("画面が使う外部は、フォント（Google Fonts）と、ログインの移動先（Google）だけ", () => {

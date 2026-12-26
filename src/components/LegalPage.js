@@ -9,7 +9,7 @@ export default function LegalPage({ title, intro, sections, updatedAt }) {
       <SiteHeader logoHref="/">
         <Link
           href="/"
-          className="inline-flex min-h-11 items-center text-sm font-medium text-ink-muted transition-colors hover:text-primary">
+          className="inline-flex min-h-11 items-center text-sm font-normal text-ink-muted transition-colors hover:text-primary">
           ← トップへ
         </Link>
       </SiteHeader>

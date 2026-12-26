@@ -22,8 +22,11 @@ function contentSecurityPolicy(nonce) {
 }
 
 export function proxy(request) {
-  const csp = contentSecurityPolicy(Buffer.from(crypto.randomUUID()).toString("base64"));
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const csp = contentSecurityPolicy(nonce);
   const headers = new Headers(request.headers);
+  // 自分で書いたスクリプト（src/app/layout.js のフォントの読み込み）にも付けられるように渡す
+  headers.set("x-nonce", nonce);
   headers.set("Content-Security-Policy", csp);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", csp);

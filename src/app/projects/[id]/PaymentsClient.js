@@ -303,7 +303,7 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
             <h1 className="min-w-0 wrap-break-word heading text-[clamp(26px,5vw,42px)] leading-tight">
               {project.title}
             </h1>
-            <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-sm font-medium text-ink-sub sm:text-base">
+            <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-sm font-normal text-ink-sub sm:text-base">
               <span>{project.destination || "目的地未定"}</span>
               <span>{formatTripPeriod(project)}</span>
             </div>
@@ -394,7 +394,7 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
           aria-labelledby="payments-heading"
           className={tab === "payments" ? "flex w-full max-w-2xl flex-col gap-3.5" : "hidden"}>
           <div className="flex items-baseline justify-between gap-4">
-            <h2 id="payments-heading" className="text-xl font-black">支払い記録</h2>
+            <h2 id="payments-heading" className="text-xl font-bold">支払い記録</h2>
             <span className="text-sm text-ink-sub">
               {isFiltered && `${visiblePayments.length}件・`}合計 {formatYen(totalAmount)}
             </span>

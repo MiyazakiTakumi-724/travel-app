@@ -43,7 +43,7 @@ function Pc({ children }) {
 
 // ステップの中の小見出し
 function Sub({ children }) {
-  return <h3 className="mt-4 mb-1 text-[15px] font-black text-ink md:mt-5 md:text-base">{children}</h3>;
+  return <h3 className="mt-4 mb-1 text-[15px] font-bold text-ink md:mt-5 md:text-base">{children}</h3>;
 }
 
 // 覚えておくと便利なこと
@@ -276,12 +276,12 @@ const steps = [
                   <th className="py-2 pl-1 text-right font-bold">収支</th>
                 </tr>
               </thead>
-              <tbody className="amount font-semibold">
+              <tbody className="amount">
                 {example.map(([name, paid]) => {
                   const balance = paid - SHARE;
                   return (
                     <tr key={name} className="border-t border-line-soft">
-                      <td className="py-2 pr-1 font-sans font-medium">{name}</td>
+                      <td className="py-2 pr-1 font-sans font-normal">{name}</td>
                       <td className="px-1 py-2 text-right sm:px-2">{formatYen(paid)}</td>
                       <td className="px-1 py-2 text-right sm:px-2">{formatYen(SHARE)}</td>
                       <td className={`py-2 pl-1 text-right ${balance > 0 ? "text-primary" : "text-pay"}`}>
@@ -303,7 +303,7 @@ const steps = [
                 <span>
                   {from} <span className="text-pay">→</span> {to}
                 </span>
-                <span className="amount font-semibold text-ink">{formatYen(amount)}</span>
+                <span className="amount text-ink">{formatYen(amount)}</span>
               </li>
             ))}
           </ul>
@@ -325,7 +325,7 @@ export default async function GuidePage() {
       <SiteHeader logoHref={backHref}>
         <Link
           href={backHref}
-          className="inline-flex min-h-11 items-center text-sm font-medium text-ink-muted transition-colors hover:text-primary">
+          className="inline-flex min-h-11 items-center text-sm font-normal text-ink-muted transition-colors hover:text-primary">
           ← 戻る
         </Link>
       </SiteHeader>
