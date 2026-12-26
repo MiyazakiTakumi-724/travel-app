@@ -1,9 +1,10 @@
+import { cache } from "react";
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/prisma";
 
-export const { handlers, signIn, signOut, auth } = NextAuth({
+const nextAuth = NextAuth({
   adapter: PrismaAdapter(prisma),
   providers: [Google],
   callbacks: {
@@ -14,3 +15,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     },
   },
 });
+
+export const { handlers, signIn, signOut } = nextAuth;
+
+// 404 の画面（not-found.js）は、どの画面を開いても一緒に描画されて、画面と同じくログイン情報を読む。
+// 1回の描画の間は結果を使い回し、DB を2度読まないようにする。サーバーアクションの中では使い回さず、毎回読む
+export const auth = cache(() => nextAuth.auth());
