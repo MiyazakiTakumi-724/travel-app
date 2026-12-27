@@ -16,7 +16,7 @@ import PaymentFormModal from "./PaymentFormModal";
 import PaymentRow from "./PaymentRow";
 import InviteLinkBox from "./InviteLinkBox";
 import { buildDisplayNames, calculateSettlements, countedPayments } from "@/lib/settlement";
-import { applyPaymentChange, createPaymentId, filterPayments, sortFailedInputs } from "@/lib/payments";
+import { applyPaymentChange, canEditPayment, createPaymentId, filterPayments, sortFailedInputs } from "@/lib/payments";
 import { parsePaymentForm } from "@/lib/paymentInput";
 import { isEvenSplit } from "@/lib/split";
 import { useAutoRefresh } from "@/lib/useAutoRefresh";
@@ -143,7 +143,7 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
     const values = parsePaymentForm(formData).data;
     startTransition(async () => {
       applyOptimistic(
-        kind === "add" ? { type: "add", payments: [{ id: `pending-${id}`, ...values }] } : { type: "edit", id, changes: values }
+        kind === "add" ? { type: "add", payments: [{ id: `pending-${id}`, createdById: currentParticipantId, ...values }] } : { type: "edit", id, changes: values }
       );
       const { error } = await track(() =>
         runServerAction(() => (kind === "add" ? addPayment(project.id, formData, id) : editPayment(project.id, id, formData)))
@@ -241,8 +241,6 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
   };
 
   const displayNames = buildDisplayNames(project.participants);
-  // 記録のシートに出す補足。幹事でない人はあとから直せないので、送る前に知らせる
-  const addNote = isOwner ? undefined : "記録したあとは、幹事だけが直せます。";
   // 退会した人を除いたメンバーの人数
   const activeMemberCount = project.participants.filter((p) => !p.retired).length;
   // 日程調整で自分がやること（行ける日の提出・仮決定・○×の回答）があれば、日程タブに印を付ける
@@ -283,6 +281,10 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
   const hasExcluded = payments.some((payment) => payment.excluded);
   const visiblePayments = filterPayments(payments, { payerIds: payerFilter, hideExcluded });
   const isFiltered = payerFilter.length > 0;
+  // 直せるのは、自分が記録した支払いだけ（幹事は全部）
+  const canEdit = (payment) => canEditPayment(payment, { id: currentParticipantId, isOwner });
+  const canEditAny = visiblePayments.some(canEdit);
+  const canEditAll = visiblePayments.every(canEdit);
   // 精算レシートの合計と合うよう、精算に入れない支払いは足さない
   const totalAmount = countedPayments(visiblePayments).reduce((sum, payment) => sum + payment.amount, 0);
 
@@ -488,7 +490,8 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
                   payment={payment}
                   payerName={displayNames.get(payment.payerId) ?? "不明"}
                   isUneven={!isEvenSplit(payment, project.participants)}
-                  canEdit={isOwner}
+                  canEdit={canEdit(payment)}
+                  hasCheckColumn={canEditAny}
                   onEdit={setEditingPayment}
                   onToggleExcluded={handleToggleExcluded}
                 />
@@ -498,9 +501,10 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
 
           {payments.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-x-4">
-              <p className="phrase text-xs leading-relaxed text-ink-muted">
-                {isOwner ? "差し入れなどは、左のチェックを付けると精算から外せます。" : "記録した支払いを直せるのは、幹事だけです。"}
-              </p>
+              <div className="phrase text-xs leading-relaxed text-ink-muted">
+                {canEditAny && <p>差し入れなどは、左のチェックを付けると精算から外せます。</p>}
+                {!canEditAll && <p>支払いを直せるのは、記録した人と幹事だけです。</p>}
+              </div>
               {hasExcluded && (
                 <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-bold text-ink-sub">
                   <input
@@ -576,7 +580,6 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
           memoExample={words.memoExample}
           onSubmit={handleAddPayment}
           onCancel={() => setIsOpen(false)}
-          note={addNote}
           isPending={isPending}
           submitLabel="記録する"
         />
@@ -611,7 +614,6 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
           isPending={isPending}
           submitLabel={retry.kind === "add" ? "記録する" : "更新する"}
           error={retry.error}
-          note={retry.kind === "add" ? addNote : undefined}
         />
       )}
 

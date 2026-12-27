@@ -8,8 +8,8 @@ import { isNobodyPaying } from "@/lib/split";
 import SplitFields from "./SplitFields";
 
 // 支払いの記録・編集のシート。金額・内容・支払者（1人）と、必要なら割り方を入れる。
-// error は保存できなかった理由（入力した内容のまま開き直すとき）、note はボタンの上に出す補足
-export default function PaymentFormModal({ title, participants, displayNames, defaultValues, defaultPayerId, memoExample, onSubmit, onCancel, onDelete, isPending, submitLabel, error, note }) {
+// error は保存できなかった理由（入力した内容のまま開き直すとき）
+export default function PaymentFormModal({ title, participants, displayNames, defaultValues, defaultPayerId, memoExample, onSubmit, onCancel, onDelete, isPending, submitLabel, error }) {
   // 新規のときは自分を支払者にしておく（自分で払った分を記録することが一番多いため）
   const [payer, setPayer] = useState(defaultValues?.payerId ?? defaultPayerId ?? participants[0]?.id ?? "");
   // 割り方。お酒代かどうかと、割合を選んだ人の割合（{ 参加者のID: 割合 }）
@@ -101,7 +101,6 @@ export default function PaymentFormModal({ title, participants, displayNames, de
           </p>
         )}
 
-        {note && <p className="-mb-2 text-xs leading-relaxed text-ink-muted">{note}</p>}
         <ModalActions submitLabel={submitLabel} onCancel={onCancel} disabled={isPending || nobodyPays} />
 
         {onDelete && (

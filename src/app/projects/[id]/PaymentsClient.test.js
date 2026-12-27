@@ -78,30 +78,41 @@ describe("精算に入れない支払い", () => {
   });
 });
 
-describe("支払いを直せる人（幹事だけ）", () => {
-  const payments = [{ id: "a", payerId: "はなこ", memo: "炭", amount: 1000 }];
+describe("支払いを直せる人（記録した人と幹事だけ）", () => {
+  const payments = [
+    { id: "a", payerId: "はなこ", createdById: "まさのり", memo: "食材", amount: 6000 },
+    { id: "b", payerId: "まさのり", createdById: "はなこ", memo: "炭", amount: 1000 },
+  ];
+  const ONLY_RECORDER = "支払いを直せるのは、記録した人と幹事だけです";
   const sheet = (props) =>
     renderToStaticMarkup(<PaymentFormModal title="支払いを記録" participants={[member("はなこ")]} displayNames={new Map([["はなこ", "はなこ"]])} submitLabel="記録する" {...props} />);
 
-  it("幹事でない人には、自分が払った支払いでも、編集とチェックを出さない", () => {
+  it("幹事でない人には、自分が記録した支払いだけに、編集とチェックを出す", () => {
     const html = render({ payments }, "はなこ");
-    expect(html).toContain("炭");
-    expect(html).not.toContain("「炭」を編集");
-    expect(html).not.toContain("「炭」を精算に入れない");
-    expect(html).not.toContain("左のチェックを付けると");
-    expect(html).toContain("記録した支払いを直せるのは、幹事だけです");
-  });
-
-  it("幹事には、編集とチェックを出す", () => {
-    const html = render({ payments });
+    expect(html).toContain("食材");
+    expect(html).not.toContain("「食材」を編集");
+    expect(html).not.toContain("「食材」を精算に入れない");
     expect(html).toContain("「炭」を編集");
     expect(html).toContain("「炭」を精算に入れない");
-    expect(html).not.toContain("記録した支払いを直せるのは、幹事だけです");
+    expect(html).toContain("左のチェックを付けると");
+    expect(html).toContain(ONLY_RECORDER);
   });
 
-  it("記録のシートに、補足と、保存できなかった理由を出せる", () => {
-    const html = sheet({ note: "記録したあとは、幹事だけが直せます", error: "保存できませんでした", defaultValues: { payerId: "はなこ", memo: "炭", amount: 1000 } });
-    expect(html).toContain("記録したあとは、幹事だけが直せます");
+  it("幹事には、全部の支払いに編集とチェックを出す", () => {
+    const html = render({ payments });
+    for (const memo of ["食材", "炭"]) {
+      expect(html).toContain(`「${memo}」を編集`);
+      expect(html).toContain(`「${memo}」を精算に入れない`);
+    }
+    expect(html).not.toContain(ONLY_RECORDER);
+  });
+
+  it("直せる支払いが1つもなければ、チェックの説明は出さない", () => {
+    expect(render({ payments: [payments[0]] }, "はなこ")).not.toContain("左のチェックを付けると");
+  });
+
+  it("記録のシートに、保存できなかった理由を出せる", () => {
+    const html = sheet({ error: "保存できませんでした", defaultValues: { payerId: "はなこ", memo: "炭", amount: 1000 } });
     expect(html).toMatch(/role="alert"[^>]*>[^<]*保存できませんでした/);
     expect(html).toMatch(/name="amount"[^>]*value="1000"/);
     expect(sheet()).not.toContain('role="alert"');

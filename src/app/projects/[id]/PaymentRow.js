@@ -1,8 +1,8 @@
 import { formatYen } from "@/lib/format";
 
-// 幹事（canEdit）は、チェックで「精算に入れない」を切り替え、それ以外の部分をタップすると編集シートが開く。
-// ほかの人には、内容だけを見せる
-export default function PaymentRow({ payment, payerName, isUneven, canEdit, onEdit, onToggleExcluded }) {
+// 直せる人（記録した人と幹事）は、チェックで「精算に入れない」を切り替え、それ以外の部分をタップすると編集シートが開く。
+// 直せない人には、内容だけを見せる。hasCheckColumn は、ほかの行にチェックがあるとき、左端をそろえるため
+export default function PaymentRow({ payment, payerName, isUneven, canEdit, hasCheckColumn, onEdit, onToggleExcluded }) {
   const { id: paymentId, memo, amount, excluded, alcohol } = payment;
   // 保存中の仮の行はまだIDが確定していないので操作できない
   const isPending = String(paymentId).startsWith("pending-");
@@ -23,7 +23,16 @@ export default function PaymentRow({ payment, payerName, isUneven, canEdit, onEd
   );
 
   if (!canEdit) {
-    return <li className={`flex items-center gap-3 px-4.5 py-4 sm:px-5.5 ${isPending ? "opacity-60" : ""}`}>{content}</li>;
+    return (
+      <li className="flex items-center gap-1 px-2 sm:px-3">
+        {hasCheckColumn && <span className="size-11 shrink-0" />}
+        <div className={`flex min-w-0 flex-1 items-center gap-3 py-4 pr-2 ${hasCheckColumn ? "pl-1" : "pl-2.5"}`}>
+          {content}
+          {/* 直せる行の「›」と同じ幅を空けて、金額の位置をそろえる */}
+          {hasCheckColumn && <span aria-hidden="true" className="invisible shrink-0 text-lg">›</span>}
+        </div>
+      </li>
+    );
   }
 
   return (

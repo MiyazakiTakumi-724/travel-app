@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { as, createTrip, form, resetDatabase } from "./dbHelpers";
 import { prisma } from "@/lib/prisma";
-import { addPayment, deletePayment, restorePayment } from "@/app/projects/[id]/actions";
+import { addPayment, deletePayment, editPayment, removeParticipant, restorePayment } from "@/app/projects/[id]/actions";
 
 // 送り直しで二重に記録しないことを、本物の PostgreSQL で確かめる（同時に届いたときの動きは、偽物のDBでは分からない）
 let trip;
@@ -35,5 +35,18 @@ describe("支払いの送り直し", () => {
     expect(await as({ user: "boss" }, () => deletePayment(trip, "new1"))).toEqual({ ok: true });
     expect(await as({ user: "boss" }, () => restorePayment(trip, payment))).toEqual({ ok: true });
     expect(await prisma.payment.findFirst()).toEqual(payment);
+  });
+});
+
+describe("支払いを記録した人", () => {
+  it("メンバーから外しても支払いは残り、そのあとは幹事だけが直せる", async () => {
+    await send("hanako");
+    const payment = await prisma.payment.findFirst();
+    const hanako = await prisma.participant.findFirst({ where: { projectId: trip, name: "hanako" } });
+    expect(payment.createdById).toBe(hanako.id);
+
+    expect(await as({ user: "boss" }, () => removeParticipant(trip, hanako.id))).toEqual({ ok: true });
+    expect(await prisma.payment.findFirst()).toEqual({ ...payment, createdById: null });
+    expect(await as({ user: "boss" }, () => editPayment(trip, "new1", drinks("5000")))).toEqual({ ok: true });
   });
 });
