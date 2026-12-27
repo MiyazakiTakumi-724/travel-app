@@ -8,7 +8,7 @@ import JoinNicknameForm from "./JoinNicknameForm";
 import InviteChoice from "./InviteChoice";
 import InviteConfirm from "./InviteConfirm";
 import { formatTripPeriod } from "@/lib/format";
-import { OG_IMAGE } from "@/lib/ogImage";
+import { INVITE_OG_IMAGE } from "@/lib/ogImage";
 import { wordsOf } from "@/lib/projectKind";
 
 // 招待リンクの鍵から、プロジェクトと参加中のメンバー（名前と幹事かどうか）を読む
@@ -43,8 +43,8 @@ export async function generateMetadata({ params }) {
   return {
     title: `${title} | 旅行清算アプリ`,
     description,
-    openGraph: { title, description, siteName: "旅行清算アプリ", type: "website", images: [OG_IMAGE] },
-    twitter: { card: "summary_large_image", title, description, images: [OG_IMAGE.url] },
+    openGraph: { title, description, siteName: "旅行清算アプリ", type: "website", images: [INVITE_OG_IMAGE] },
+    twitter: { card: "summary_large_image", title, description, images: [INVITE_OG_IMAGE.url] },
     // 招待リンクは検索に出さない
     robots: { index: false, follow: false },
   };
