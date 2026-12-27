@@ -60,9 +60,15 @@ vi.mock("@/lib/prisma", () => {
     },
     payment: {
       findUnique: async ({ where }) => db.payments.find((p) => p.id === where.id) ?? null,
-      findFirst: async ({ where }) => db.payments.find((p) => matches(p, where)) ?? null,
       count: async ({ where }) => db.payments.filter((p) => matches(p, where)).length,
-      create: async ({ data }) => db.payments.push({ ...data }),
+      findFirst: async ({ where }) => db.payments.find((p) => matches(p, where)) ?? null,
+      create: async ({ data }) => {
+        // DB の制約（同じIDは2つ作れない）を真似する
+        if (data.id && db.payments.some((p) => p.id === data.id)) {
+          throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+        }
+        db.payments.push({ ...data });
+      },
       createMany: async ({ data }) => {
         data.forEach((row, index) => db.payments.push({ id: `new-${index}`, ...row }));
       },
@@ -143,8 +149,7 @@ beforeEach(() => {
     { id: "pQuiet", name: "じろう", projectId: "trip", userId: "quiet" },
     { id: "pOther", name: "よそ", projectId: "other", userId: "outsider", isOwner: true },
   ].map((participant) => ({ isOwner: false, retired: false, ...participant }));
-  // はなこ（member）が追加した支払い
-  db.payments = [{ id: "pay1", payerId: "pMember", createdById: "pMember", memo: "宿", amount: 9000, projectId: "trip" }];
+  db.payments = [{ id: "pay1", payerId: "pMember", memo: "宿", amount: 9000, projectId: "trip" }];
   db.availableDays = [];
   loginAs("member");
 });
@@ -266,10 +271,28 @@ describe("ゲスト（復帰用コードの Cookie）", () => {
   });
 });
 
+describe("支払いを直せる人（幹事だけ）", () => {
+  const OWNER_ONLY = { error: "この操作ができるのは幹事だけです" };
+
+  it("幹事でない人は、自分が払って自分で記録した支払いでも、変更できない", async () => {
+    const before = JSON.stringify(db.payments);
+    expect(await editPayment("trip", "pay1", form([["payerId", "pMember"], ["memo", "書き換え"], ["amount", "1"]]))).toEqual(OWNER_ONLY);
+    expect(await deletePayment("trip", "pay1")).toEqual(OWNER_ONLY);
+    expect(await setPaymentExcluded("trip", "pay1", true)).toEqual(OWNER_ONLY);
+    expect(await restorePayment("trip", { id: "pay2", payerId: "pMember", memo: "", amount: 1 })).toEqual(OWNER_ONLY);
+    expect(JSON.stringify(db.payments)).toBe(before);
+  });
+
+  it("記録は、メンバーならだれでもできる", async () => {
+    expect(await addPayment("trip", form([["payerId", "pMember"], ["amount", "500"]]))).toEqual({ ok: true });
+  });
+});
+
 describe("editPayment / deletePayment", () => {
+  beforeEach(() => loginAs("owner"));
   const edited = () => form([["payerId", "pMember"], ["memo", "書き換え"], ["amount", "1"]]);
 
-  it("自分が追加した支払いを編集できる", async () => {
+  it("支払いを編集できる", async () => {
     await editPayment("trip", "pay1", form([["payerId", "pOwner"], ["memo", "宿代"], ["amount", "12000"]]));
     expect(db.payments[0]).toMatchObject({ payerId: "pOwner", memo: "宿代", amount: 12000 });
   });
@@ -300,10 +323,10 @@ describe("editPayment / deletePayment", () => {
     loginAs("outsider");
     await editPayment("other", "pay1", form([["payerId", "pOther"], ["memo", "書き換え"], ["amount", "1"]]));
     await deletePayment("other", "pay1");
-    expect(db.payments).toEqual([expect.objectContaining({ id: "pay1", payerId: "pMember", memo: "宿", amount: 9000, projectId: "trip" })]);
+    expect(db.payments).toEqual([{ id: "pay1", payerId: "pMember", memo: "宿", amount: 9000, projectId: "trip" }]);
   });
 
-  it("自分が追加した支払いを削除できる", async () => {
+  it("支払いを削除できる", async () => {
     await deletePayment("trip", "pay1");
     expect(db.payments).toHaveLength(0);
   });
@@ -346,6 +369,7 @@ describe("IDの代わりに検索条件などを送られたとき", () => {
   });
 
   it("支払いのIDがおかしいときは、編集も削除もしない", async () => {
+    loginAs("owner");
     const before = snapshot();
     for (const id of BAD_IDS) {
       expect(await editPayment("trip", id, form([["payerId", "pMember"], ["amount", "1"]]))).toEqual({ error: "入力内容を確認してください" });
@@ -366,67 +390,9 @@ describe("IDの代わりに検索条件などを送られたとき", () => {
   });
 });
 
-describe("支払いを直せる人（追加した人と幹事だけ）", () => {
-  const change = () => form([["payerId", "pQuiet"], ["memo", "書き換え"], ["amount", "1"]]);
-  const NOT_YOURS = { error: "この支払いを変更できるのは、追加した人と幹事だけです" };
-
-  it("追加した人を記録する（払った人がほかの人でも）", async () => {
-    await addPayment("trip", form([["payerId", "pQuiet"], ["memo", "夕食"], ["amount", "1000"], ["createdById", "pOwner"]]));
-    expect(db.payments.at(-1)).toMatchObject({ payerId: "pQuiet", createdById: "pMember" });
-  });
-
-  it("ほかのメンバーが追加した支払いは、編集も削除も「精算に入れない」の切り替えもできない", async () => {
-    // じろうが払ったことになっていても、追加したのがはなこなら、じろうには直せない
-    db.payments[0].payerId = "pQuiet";
-    const before = JSON.stringify(db.payments);
-    loginAs("quiet");
-    expect(await editPayment("trip", "pay1", change())).toEqual(NOT_YOURS);
-    expect(await deletePayment("trip", "pay1")).toEqual(NOT_YOURS);
-    expect(await setPaymentExcluded("trip", "pay1", true)).toEqual(NOT_YOURS);
-    expect(JSON.stringify(db.payments)).toBe(before);
-  });
-
-  it("幹事は、だれが追加した支払いでも直せる。追加した人は変わらない", async () => {
-    loginAs("owner");
-    expect(await editPayment("trip", "pay1", change())).toEqual({ ok: true });
-    expect(await setPaymentExcluded("trip", "pay1", true)).toEqual({ ok: true });
-    expect(db.payments[0]).toMatchObject({ memo: "書き換え", excluded: true, createdById: "pMember" });
-    expect(await deletePayment("trip", "pay1")).toEqual({ ok: true });
-    expect(db.payments).toHaveLength(0);
-  });
-
-  it("追加した人が抜けた支払いは、幹事だけが直せる", async () => {
-    db.payments[0].createdById = null;
-    expect(await editPayment("trip", "pay1", change())).toEqual(NOT_YOURS);
-    loginAs("owner");
-    expect(await editPayment("trip", "pay1", change())).toEqual({ ok: true });
-  });
-
-  it("元に戻すと、追加した人も戻る。幹事でない人は、ほかの人が追加したことにはできない", async () => {
-    const deleted = { ...db.payments[0] };
-    loginAs("owner");
-    await deletePayment("trip", "pay1");
-    await restorePayment("trip", deleted);
-    expect(db.payments[0].createdById).toBe("pMember");
-
-    loginAs("quiet");
-    await restorePayment("trip", { ...deleted, id: "pay2", createdById: "pMember" });
-    expect(db.payments.find((p) => p.id === "pay2").createdById).toBe("pQuiet");
-  });
-
-  it("元に戻す前に追加した人が抜けていたら、追加した人なしで戻す", async () => {
-    const deleted = { ...db.payments[0], payerId: "pOwner" };
-    loginAs("owner");
-    await deletePayment("trip", "pay1");
-    for (const createdById of ["pGone", "pOther", { not: "" }, null]) {
-      db.payments = [];
-      expect(await restorePayment("trip", { ...deleted, createdById })).toEqual({ ok: true });
-      expect(db.payments[0].createdById).toBe(null);
-    }
-  });
-});
-
 describe("割り方を変えた支払い", () => {
+  beforeEach(() => loginAs("owner"));
+
   const beer = (...extra) => form([["payerId", "pMember"], ["memo", "ビール"], ["amount", "3000"], ...extra]);
 
   it("お酒代と、人ごとの割合を保存し、編集で消せる", async () => {
@@ -502,7 +468,9 @@ describe("setNoAlcohol（お酒を飲まない）", () => {
 });
 
 describe("setPaymentExcluded", () => {
-  it("自分が追加した支払いを、精算から外したり戻したりできる", async () => {
+  beforeEach(() => loginAs("owner"));
+
+  it("支払いを精算から外したり戻したりできる", async () => {
     expect(await setPaymentExcluded("trip", "pay1", true)).toEqual({ ok: true });
     expect(db.payments[0]).toMatchObject({ excluded: true, amount: 9000, memo: "宿" });
     expect(await setPaymentExcluded("trip", "pay1", false)).toEqual({ ok: true });
@@ -525,6 +493,8 @@ describe("setPaymentExcluded", () => {
 });
 
 describe("restorePayment", () => {
+  beforeEach(() => loginAs("owner"));
+
   it("精算に入れない支払いは、そのままの状態で戻る", async () => {
     await setPaymentExcluded("trip", "pay1", true);
     const deleted = { ...db.payments[0] };

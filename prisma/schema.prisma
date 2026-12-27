@@ -91,9 +91,7 @@ model Participant {
   isOwner               Boolean        @default(false)
   // ゲストの復帰用コード。サーバーの鍵を使ったハッシュ（HMAC-SHA256）で保存する。Googleでログインした人は null
   guestCodeHash         String?        @unique
-  // 払った支払いと、追加した（記録した）支払い
-  payments              Payment[]      @relation("payer")
-  createdPayments       Payment[]      @relation("creator")
+  payments              Payment[]
   availableDays         AvailableDay[]
   // 行ける日を提出したか（全員が提出すると、幹事が日程を仮決定できる）
   availabilitySubmitted Boolean        @default(false)
@@ -118,25 +116,22 @@ model AvailableDay {
 }
 
 model Payment {
-  id          String       @id @default(cuid())
-  payerId     String
+  id        String      @id @default(cuid())
+  payerId   String
   // 支払いが残っている参加者は消せないようにする（メンバーを外したときに支払い記録まで消えないように）
-  payer       Participant  @relation("payer", fields: [payerId], references: [id], onDelete: NoAction)
-  // 追加した人。直したり消したりできるのは、この人と幹事だけ。追加した人が抜けたら null（幹事だけが直せる）
-  createdById String?
-  createdBy   Participant? @relation("creator", fields: [createdById], references: [id], onDelete: SetNull)
-  memo        String
-  amount      Int
+  payer     Participant @relation(fields: [payerId], references: [id], onDelete: NoAction)
+  memo      String
+  amount    Int
   // 精算に入れない（差し入れなど）。記録には残し、計算からは外す
-  excluded    Boolean      @default(false)
+  excluded  Boolean     @default(false)
   // お酒代。お酒を飲まない人（Participant.noAlcohol）を、割り勘から自動で外す
-  alcohol     Boolean      @default(false)
+  alcohol   Boolean     @default(false)
   // 割合を変えた人だけを { 参加者のID: 割合 } で持つ（ふつうは100。0・50・100・150・200 のどれか）。
   // いつも支払いと一緒に読み書きし、割合だけを検索することはないので、表を分けずにここに入れる
-  weights     Json         @default("{}")
-  createdAt   DateTime     @default(now())
-  projectId   String
-  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  weights   Json        @default("{}")
+  createdAt DateTime    @default(now())
+  projectId String
+  project   Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
 }
 
 // 旅行の予定（日ごとのメモ）。日付ではなく「何日目か」で持つので、日程を決め直しても予定は残る

@@ -78,35 +78,23 @@ describe("精算に入れない支払い", () => {
   });
 });
 
-describe("支払いを直せる人", () => {
-  const payments = [
-    { id: "a", payerId: "まさのり", createdById: "まさのり", memo: "食材", amount: 6000 },
-    { id: "b", payerId: "まさのり", createdById: "はなこ", memo: "炭", amount: 1000 },
-  ];
-  const ONLY_ADDER = "直せるのは、追加した人と幹事だけです";
+describe("支払いを直せる人（幹事だけ）", () => {
+  const payments = [{ id: "a", payerId: "はなこ", memo: "炭", amount: 1000 }];
 
-  it("幹事でない人には、自分が追加した支払いだけに、編集とチェックを出す", () => {
+  it("幹事でない人には、自分が払った支払いでも、編集とチェックを出さない", () => {
     const html = render({ payments }, "はなこ");
-    expect(html).toContain("食材");
-    expect(html).not.toContain("「食材」を編集");
-    expect(html).not.toContain("「食材」を精算に入れない");
+    expect(html).toContain("炭");
+    expect(html).not.toContain("「炭」を編集");
+    expect(html).not.toContain("「炭」を精算に入れない");
+    expect(html).not.toContain("左のチェックを付けると");
+    expect(html).toContain("記録した支払いを直せるのは、幹事だけです");
+  });
+
+  it("幹事には、編集とチェックを出す", () => {
+    const html = render({ payments });
     expect(html).toContain("「炭」を編集");
     expect(html).toContain("「炭」を精算に入れない");
-    expect(html).toContain(ONLY_ADDER);
-  });
-
-  it("幹事には、全部の支払いに編集とチェックを出す", () => {
-    const html = render({ payments });
-    for (const memo of ["食材", "炭"]) {
-      expect(html).toContain(`「${memo}」を編集`);
-      expect(html).toContain(`「${memo}」を精算に入れない`);
-    }
-    expect(html).not.toContain(ONLY_ADDER);
-  });
-
-  it("直せる支払いが1つもなければ、チェックの説明は出さない", () => {
-    expect(render({ payments: [payments[0]] }, "はなこ")).not.toContain("左のチェックを付けると");
-    expect(render({ payments }, "はなこ")).toContain("左のチェックを付けると");
+    expect(html).not.toContain("記録した支払いを直せるのは、幹事だけです");
   });
 });
 
@@ -117,12 +105,6 @@ describe("100円単位にまるめる", () => {
   it("切り替えは幹事だけに出す", () => {
     expect(render({ participants, payments })).toContain("100円単位にまるめる");
     expect(render({ participants, payments }, "はなこ")).not.toContain("100円単位にまるめる");
-  it("退会した人がいちばん多く払っていたら、残っている人の中で決めたことを書く", () => {
-    const withRetired = [...participants, member("退会済み", { retired: true })];
-    const html = render({ participants: withRetired, roundTo100: true, payments: [...payments, { id: "b", payerId: "退会済み", memo: "場所代", amount: 20010 }] });
-    expect(html).toContain("退会した人を除いて、いちばん多く払ったまさのりが持ちます");
-  });
-
   });
 
   it("オンなら、だれが差額をいくら持つかを、全員のレシートに出す", () => {
@@ -133,6 +115,12 @@ describe("100円単位にまるめる", () => {
       expect(html).toContain("差額の66円は、いちばん多く払ったまさのりが持ちます");
     }
     expect(render({ participants, payments })).not.toContain("差額の");
+  });
+
+  it("退会した人がいちばん多く払っていたら、残っている人の中で決めたことを書く", () => {
+    const withRetired = [...participants, member("退会済み", { retired: true })];
+    const html = render({ participants: withRetired, roundTo100: true, payments: [...payments, { id: "b", payerId: "退会済み", memo: "場所代", amount: 20010 }] });
+    expect(html).toContain("退会した人を除いて、いちばん多く払ったまさのりが持ちます");
   });
 
   it("画面の下に出る自分の金額も、レシートと同じ額になる", () => {
