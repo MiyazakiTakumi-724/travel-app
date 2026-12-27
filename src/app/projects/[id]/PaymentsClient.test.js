@@ -117,6 +117,12 @@ describe("100円単位にまるめる", () => {
   it("切り替えは幹事だけに出す", () => {
     expect(render({ participants, payments })).toContain("100円単位にまるめる");
     expect(render({ participants, payments }, "はなこ")).not.toContain("100円単位にまるめる");
+  it("退会した人がいちばん多く払っていたら、残っている人の中で決めたことを書く", () => {
+    const withRetired = [...participants, member("退会済み", { retired: true })];
+    const html = render({ participants: withRetired, roundTo100: true, payments: [...payments, { id: "b", payerId: "退会済み", memo: "場所代", amount: 20010 }] });
+    expect(html).toContain("退会した人を除いて、いちばん多く払ったまさのりが持ちます");
+  });
+
   });
 
   it("オンなら、だれが差額をいくら持つかを、全員のレシートに出す", () => {

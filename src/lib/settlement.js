@@ -60,7 +60,9 @@ function splitShares(participants, allPayments) {
     extraIds.push(id);
     remainder--;
   }
-  return { total, paid, shares, extraIds, topPayerId: byPaid[0]?.id };
+  // 100円単位にまるめた差額を持つ人。退会した人には知らせようがないので、残っている人の中で決める
+  const topPayer = byPaid.find(({ index }) => !participants[index].retired) ?? byPaid[0];
+  return { total, paid, shares, extraIds, topPayerId: topPayer?.id };
 }
 
 const ROUND_UNIT = 100;

@@ -216,6 +216,15 @@ describe("100円単位にまるめる", () => {
     expect(summarizeSettlement([], [], rounded)).toMatchObject({ rounding: null, transfers: [] });
   });
 
+  it("退会した人には差額を持たせず、残っている人の中でいちばん多く払った人が持つ", () => {
+    const members = participants.map((p) => (p.id === "p1" ? { ...p, retired: true } : p));
+    const { rounding, rows } = summarizeSettlement(members, payments, rounded);
+    expect(rounding.id).toBe("p2");
+    // 退会した人も、100円単位に切り上げて受け取る（損をしない）
+    expect(rows[0].balance).toBe(13600);
+    expect(rows.reduce((a, row) => a + row.balance, 0)).toBe(0);
+  });
+
   it("同じ額を払った人が何人もいるときは、先に参加した人が持つ", () => {
     const { rounding } = summarizeSettlement(people("A", "B", "C"), [pay("p2", 1000), pay("p3", 1000)], rounded);
     expect(rounding.id).toBe("p2");

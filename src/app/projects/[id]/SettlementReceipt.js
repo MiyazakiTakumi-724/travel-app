@@ -67,6 +67,9 @@ export default function SettlementReceipt({
   }
 
   const summary = summarizeSettlement(participants, payments, { roundTo100 });
+  // 100円単位の差額は、退会した人には持たせない。いちばん多く払ったのが退会した人なら、そのことも書く
+  const paidOf = (id) => summary.rows.find((row) => row.id === id)?.paid ?? 0;
+  const retiredPaidMost = participants.some((p) => p.retired && paidOf(p.id) >= paidOf(summary.rounding?.id));
   const myBalance = summary.rows.find((row) => row.id === currentParticipantId)?.balance ?? 0;
   const myLabel = balanceLabel(myBalance, "あなた");
   const nameOf = (id) => `${displayNames.get(id)}${id === currentParticipantId ? "（あなた）" : ""}`;
@@ -144,7 +147,7 @@ export default function SettlementReceipt({
           </table>
           {summary.rounding && (
             <p className="mt-2 text-[12px] leading-relaxed text-ink-muted wrap-anywhere">
-              収支と送金は100円単位にしています。差額の{summary.rounding.amount.toLocaleString("ja-JP")}円は、いちばん多く払った
+              収支と送金は100円単位にしています。差額の{summary.rounding.amount.toLocaleString("ja-JP")}円は、{retiredPaidMost && "退会した人を除いて、"}いちばん多く払った
               {displayNames.get(summary.rounding.id)}が持ちます
             </p>
           )}
