@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { addItineraryItem, deleteItineraryItem, restoreItineraryItem, updateItineraryItem } from "./itineraryActions";
 import { PlusIcon } from "@/components/icons";
-import { primaryButtonClass, textButtonClass, textFieldClass } from "@/components/ui";
+import TimeSelect from "@/components/TimeSelect";
+import { fieldLabelClass, primaryButtonClass, textButtonClass, textFieldClass } from "@/components/ui";
 import { formatShortDate } from "@/lib/dates";
 import { groupByDay } from "@/lib/itinerary";
 import { LIMITS } from "@/lib/limits";
@@ -26,68 +27,32 @@ function applyItemChange(items, change) {
 function ItemForm({ initial, submitLabel, onSubmit, onCancel, onDelete }) {
   const [time, setTime] = useState(initial?.time ?? "");
   const [text, setText] = useState(initial?.text ?? "");
-  const [timeError, setTimeError] = useState("");
-  const timeRef = useRef(null);
-
-  // 時刻は「時」と「分」の両方が入っているか、空のときだけ受け付ける（ブラウザの入力チェックでは止めない）
-  const clearTime = () => {
-    setTime("");
-    setTimeError("");
-    if (timeRef.current) timeRef.current.value = "";
-  };
 
   return (
     <form
-      noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (timeRef.current?.validity.badInput) {
-          setTimeError("時刻は「時」と「分」の両方を入れるか、×で消してください");
-          return;
-        }
         if (text.trim()) onSubmit({ time, text: text.trim() });
       }}
       className="flex flex-col gap-2.5 rounded-lg bg-sky-ground/60 p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        {/* 時刻入力の時計アイコンと重ならないよう、消すボタンは入力欄の右横に並べる */}
-        <div className="flex shrink-0 items-center gap-1">
+      <div className="flex flex-wrap gap-x-3 gap-y-2.5">
+        <fieldset className="flex flex-col">
+          <legend className={`${fieldLabelClass} mb-1.5`}>時刻</legend>
+          <TimeSelect value={time} onChange={setTime} />
+        </fieldset>
+        <label className="flex min-w-40 flex-1 flex-col gap-1.5">
+          <span className={fieldLabelClass}>予定</span>
           <input
-            ref={timeRef}
-            type="time"
-            aria-label="時刻（なくてもよい）"
-            value={time}
-            onChange={(e) => {
-              setTime(e.target.value);
-              setTimeError("");
-            }}
-            className={`${textFieldClass} w-30 px-2.5 text-sm`}
+            type="text"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={LIMITS.itinerary}
+            required
+            autoFocus
+            className={textFieldClass}
           />
-          {/* 時刻をやめるときに、時と分をまとめて消す */}
-          <button
-            type="button"
-            onClick={clearTime}
-            aria-label="時刻を消す"
-            className="grid size-9 shrink-0 place-items-center rounded-lg text-ink-faint transition-colors hover:bg-paper hover:text-ink focus-visible:outline-2 focus-visible:outline-primary">
-            ×
-          </button>
-        </div>
-        <input
-          type="text"
-          aria-label="予定"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          maxLength={LIMITS.itinerary}
-          required
-          autoFocus
-          placeholder="例：9時に駅で集合"
-          className={`${textFieldClass} min-w-40 flex-1 text-sm`}
-        />
+        </label>
       </div>
-      {timeError && (
-        <p role="alert" className="text-xs font-bold text-pay">
-          {timeError}
-        </p>
-      )}
       <div className="flex items-center gap-2">
         {onDelete && (
           <button type="button" onClick={onDelete} className={`${textButtonClass} -ml-2.5 hover:text-pay`}>

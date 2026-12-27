@@ -33,8 +33,7 @@ export default function GuestCodeForm({ initialError = "" }) {
           autoCapitalize="characters"
           spellCheck={false}
           maxLength={20}
-          placeholder="例：K7QM3-XRP4N"
-          className={`${textFieldClass} min-w-0 flex-1 amount tracking-wider uppercase placeholder:font-sans placeholder:normal-case placeholder:tracking-normal`}
+          className={`${textFieldClass} min-w-0 flex-1 amount tracking-wider uppercase`}
         />
         <button type="submit" disabled={isPending} className={`${secondaryButtonClass} min-h-12 shrink-0 px-4 text-sm`}>
           戻る

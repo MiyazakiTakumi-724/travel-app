@@ -1,43 +1,45 @@
 "use client";
 import { useState } from "react";
-import { textButtonClass } from "@/components/ui";
+import { fieldLabelClass, textButtonClass } from "@/components/ui";
 import { chosenWeights, defaultWeight, describeSplit, WEIGHTS } from "@/lib/split";
 
-const toggleClass =
-  "inline-flex min-h-11 items-center justify-center gap-1.5 self-start rounded-full border-[1.5px] border-line-dashed bg-paper px-4 text-sm font-bold text-ink transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
-
-// 支払いのシートの下に置く、割り方の欄（詳細割り勘）。中に「お酒代」と、人ごとの割合を入れる。
-// 使わない人のほうが多いので、ボタンを押すまで中身は出さない。選んだ割り方は、閉じていても文で見せる
-export default function SplitFields({ participants, displayNames, alcohol, weights, onChange }) {
+// 支払いのシートの下に置く「詳細割り勘」。中に、支払者の欄（children）と「お酒代」と、人ごとの割合を入れる。
+// 変えない人のほうが多いので、押すまで中身は出さない。だれが払って、どう割るかは、閉じていても文で見せる
+export default function SplitFields({ participants, displayNames, payerName, alcohol, weights, onChange, children }) {
   const [isOpen, setIsOpen] = useState(false);
   const chosen = chosenWeights({ alcohol, weights }, participants);
   const split = describeSplit({ alcohol, weights }, participants, (id) => displayNames.get(id));
-  const summary = alcohol ? `お酒代：${split || "全員で同じ金額"}` : split;
+  const summary = `支払者：${payerName}・${alcohol ? "お酒代：" : ""}${split || "全員で同じ金額"}`;
   // お酒代で自動で外れた人のほかに、割合を変えた人だけを送る
   const changed = participants.filter((p) => chosen.get(p.id) !== defaultWeight(p, { alcohol }));
 
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="rounded-xl bg-sky-ground">
       {alcohol && <input type="hidden" name="alcohol" value="1" />}
       {changed.map((p) => (
         <input key={p.id} type="hidden" name="weight" value={`${p.id}:${chosen.get(p.id)}`} />
       ))}
 
-      <button type="button" aria-expanded={isOpen} onClick={() => setIsOpen((current) => !current)} className={toggleClass}>
-        詳細割り勘
-        <span aria-hidden="true" className={`text-ink-muted transition-transform motion-reduce:transition-none ${isOpen ? "rotate-180" : ""}`}>
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((current) => !current)}
+        className="flex min-h-12 w-full items-baseline gap-2 rounded-xl px-4 py-2.5 text-left text-primary transition-colors hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-primary">
+        <span aria-hidden="true" className={`text-xs transition-transform motion-reduce:transition-none ${isOpen ? "rotate-180" : ""}`}>
           ▾
+        </span>
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-sm font-bold">詳細割り勘</span>
+          <span className="text-xs leading-relaxed wrap-anywhere text-ink-sub">{summary}</span>
         </span>
       </button>
 
-      {summary && (
-        <p role="status" className="rounded-lg bg-sky-ground px-3.5 py-2.5 text-sm leading-relaxed wrap-anywhere">
-          {summary}
-        </p>
-      )}
-
       {isOpen && (
-        <div className="rounded-xl border border-line-soft px-3 py-1">
+        <div className="mx-3 border-t border-line-soft pt-3.5 pb-1">
+          {/* 開いている間に割り方が変わったら、読み上げでも知らせる */}
+          <p role="status" className="sr-only">{summary}</p>
+          {children}
+          <p className={`${fieldLabelClass} mt-4`}>割り方</p>
           <label className="flex cursor-pointer items-start gap-3 border-b border-line-soft py-3">
             <input
               type="checkbox"
@@ -60,7 +62,7 @@ export default function SplitFields({ participants, displayNames, alcohol, weigh
               return (
                 <li key={participant.id} className="flex items-center justify-between gap-2 py-2">
                   <span className="min-w-0 text-sm leading-snug font-bold wrap-anywhere">{name}</span>
-                  <div role="radiogroup" aria-label={`${name}さんの割合`} className="flex shrink-0 rounded-lg bg-sky-ground p-0.5">
+                  <div role="radiogroup" aria-label={`${name}さんの割合`} className="flex shrink-0 rounded-lg bg-paper p-0.5">
                     {WEIGHTS.map((weight) => (
                       <label
                         key={weight.value}

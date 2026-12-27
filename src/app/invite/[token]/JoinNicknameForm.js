@@ -49,7 +49,6 @@ export default function JoinNicknameForm({ inviteToken, projectTitle, details })
             value={nickname}
             onChange={(event) => setNickname(event.target.value)}
             className={textFieldClass}
-            placeholder="例：たろう"
           />
           {error && (
             <p role="alert" className="text-sm font-bold text-pay">

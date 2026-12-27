@@ -577,7 +577,6 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
           participants={project.participants}
           displayNames={displayNames}
           defaultPayerId={currentParticipantId}
-          memoExample={words.memoExample}
           onSubmit={handleAddPayment}
           onCancel={() => setIsOpen(false)}
           isPending={isPending}
@@ -591,7 +590,6 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
           participants={project.participants}
           displayNames={displayNames}
           defaultValues={editingPayment}
-          memoExample={words.memoExample}
           onSubmit={handleEditPayment}
           onCancel={() => setEditingPayment(null)}
           onDelete={handleDeletePayment}
@@ -608,7 +606,6 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
           participants={project.participants}
           displayNames={displayNames}
           defaultValues={retry.values}
-          memoExample={words.memoExample}
           onSubmit={handleRetry}
           onCancel={() => dropFailedInput(retry)}
           isPending={isPending}

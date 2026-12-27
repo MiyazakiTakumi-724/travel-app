@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { joinAsGuest } from "@/app/guestActions";
 import GoogleSignInButton from "@/components/GoogleSignInButton";
-import { secondaryButtonClass, textFieldClass } from "@/components/ui";
+import { fieldLabelClass, secondaryButtonClass, textFieldClass } from "@/components/ui";
 import { LIMITS } from "@/lib/limits";
 import InviteSummary from "./InviteSummary";
 import SameNamePrompt from "./SameNamePrompt";
@@ -39,17 +39,18 @@ export default function InviteChoice({ inviteToken, projectTitle, details, signI
                 join();
               }}
               className="mt-3 flex flex-col gap-2.5">
-              <input
-                type="text"
-                name="nickname"
-                required
-                maxLength={LIMITS.nickname}
-                aria-label="ニックネーム"
-                className={textFieldClass}
-                placeholder="ニックネーム（例：たろう）"
-                value={nickname}
-                onChange={(event) => setNickname(event.target.value)}
-              />
+              <label className="flex flex-col gap-1.5">
+                <span className={fieldLabelClass}>ニックネーム</span>
+                <input
+                  type="text"
+                  name="nickname"
+                  required
+                  maxLength={LIMITS.nickname}
+                  className={textFieldClass}
+                  value={nickname}
+                  onChange={(event) => setNickname(event.target.value)}
+                />
+              </label>
               {error && (
                 <p role="alert" className="text-sm font-bold text-pay">
                   {error}

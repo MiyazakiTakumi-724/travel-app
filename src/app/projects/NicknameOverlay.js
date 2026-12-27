@@ -31,7 +31,6 @@ export default function NicknameOverlay() {
           maxLength={LIMITS.nickname}
           aria-label="ニックネーム"
           className={textFieldClass}
-          placeholder="例：たろう"
         />
         {error && (
           <p role="alert" className="rounded-lg bg-[#FCECE8] px-4 py-3 text-sm font-bold text-pay">

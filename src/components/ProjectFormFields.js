@@ -70,7 +70,6 @@ export default function ProjectFormFields({ project }) {
           required
           maxLength={LIMITS.title}
           defaultValue={project?.title}
-          placeholder={words.titleExample}
           className={textFieldClass}
         />
       </label>
@@ -82,7 +81,6 @@ export default function ProjectFormFields({ project }) {
           name="destination"
           maxLength={LIMITS.destination}
           defaultValue={project?.destination}
-          placeholder={words.placeExample}
           className={textFieldClass}
         />
       </label>
