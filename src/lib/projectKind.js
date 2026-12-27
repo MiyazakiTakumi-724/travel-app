@@ -11,13 +11,10 @@ export const isOneDay = (project) => project?.kind === "other";
 
 const WORDS = {
   trip: {
-    titleExample: "例：沖縄旅行",
     place: "目的地",
-    placeExample: "例：那覇",
     startDate: "出発日",
     itinerary: "旅行の予定",
     itineraryNote: "集合時間や行きたい場所など、メンバーみんなで書き込めます。",
-    memoExample: "例：夕食、レンタカー",
     // 日程調整を始めるのに、幹事が入れるもの
     scheduleInputs: "旅行の日数と行ける日を聞く期間",
     inviteFirst: "まずは友達を招待しましょう",
@@ -28,13 +25,10 @@ const WORDS = {
   },
   // 友達どうしとは限らないので、かしこまった場でも使える言い方にする
   other: {
-    titleExample: "例：バーベキュー",
     place: "場所",
-    placeExample: "例：中央公園",
     startDate: "日にち",
     itinerary: "当日の予定",
     itineraryNote: "集合時間や持ち物など、メンバーみんなで書き込めます。",
-    memoExample: "例：食材、炭",
     scheduleInputs: "行ける日を聞く期間",
     inviteFirst: "まずは参加する人を招待しましょう",
     inviteFirstNote: "招待リンクを送ると、ほかの人も参加できるようになります。",

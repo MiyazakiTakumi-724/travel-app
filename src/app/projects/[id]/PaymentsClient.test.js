@@ -175,11 +175,14 @@ describe("詳細割り勘", () => {
     expect(html).toContain("お酒代：はなこ なし／部長 2倍");
   });
 
-  it("「お酒代」は、「詳細割り勘」を開くまで出さない", () => {
+  it("支払者とお酒代は、「詳細割り勘」を開くまで選べないが、だれが払ったことになるかと割り方は見せる", () => {
     const html = renderToStaticMarkup(
-      <PaymentFormModal title="支払いを記録" participants={participants} displayNames={new Map(participants.map((p) => [p.id, p.name]))} submitLabel="記録する" />
+      <PaymentFormModal title="支払いを記録" participants={participants} displayNames={new Map(participants.map((p) => [p.id, `${p.name}さん`]))} defaultPayerId="部長" submitLabel="記録する" />
     );
-    expect(html).toContain("詳細割り勘");
+    const toggle = html.match(/<button[^>]*aria-expanded="false"[^>]*>.*?<\/button>/)[0];
+    for (const text of ["詳細割り勘", "支払者：部長さん", "全員で同じ金額"]) expect(toggle).toContain(text);
+    expect(html).toMatch(/<input type="hidden" name="payerId" value="部長"\/>/);
+    expect(html).not.toContain('type="radio"');
     expect(html).not.toContain("お酒代");
   });
 });

@@ -7,9 +7,9 @@ import { LIMITS } from "@/lib/limits";
 import { isNobodyPaying } from "@/lib/split";
 import SplitFields from "./SplitFields";
 
-// 支払いの記録・編集のシート。金額・内容・支払者（1人）と、必要なら割り方を入れる。
+// 支払いの記録・編集のシート。金額と内容を入れ、支払者（1人）と割り方は、変えるときだけ「詳細割り勘」を開いて選ぶ。
 // error は保存できなかった理由（入力した内容のまま開き直すとき）
-export default function PaymentFormModal({ title, participants, displayNames, defaultValues, defaultPayerId, memoExample, onSubmit, onCancel, onDelete, isPending, submitLabel, error }) {
+export default function PaymentFormModal({ title, participants, displayNames, defaultValues, defaultPayerId, onSubmit, onCancel, onDelete, isPending, submitLabel, error }) {
   // 新規のときは自分を支払者にしておく（自分で払った分を記録することが一番多いため）
   const [payer, setPayer] = useState(defaultValues?.payerId ?? defaultPayerId ?? participants[0]?.id ?? "");
   // 割り方。お酒代かどうかと、割合を選んだ人の割合（{ 参加者のID: 割合 }）
@@ -27,7 +27,7 @@ export default function PaymentFormModal({ title, participants, displayNames, de
           if (nobodyPays) return;
           onSubmit(new FormData(event.currentTarget));
         }}
-        className="flex flex-col gap-5"
+        className="flex flex-col gap-5 group-data-keyboard/sheet:gap-3.5"
       >
         {error && (
           <p role="alert" className="rounded-lg bg-[#FCECE8] px-4 py-3 text-sm font-bold text-pay">
@@ -62,39 +62,39 @@ export default function PaymentFormModal({ title, participants, displayNames, de
             defaultValue={defaultValues?.memo}
             maxLength={LIMITS.memo}
             className={textFieldClass}
-            placeholder={memoExample}
           />
         </label>
 
-        {/* 支払者は1人だけ選ぶ。見た目はチップ */}
-        <fieldset className="flex min-w-0 flex-col">
-          <legend className={`${fieldLabelClass} mb-2.5`}>支払者</legend>
-          <div className="flex flex-wrap gap-2">
-            {payers.map((participant) => {
-              const selected = payer === participant.id;
-              return (
-                <label
-                  key={participant.id}
-                  className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border-[1.5px] border-line-dashed bg-paper px-4 text-[15px] font-bold text-ink transition-colors has-checked:border-primary has-checked:bg-primary has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink"
-                >
-                  <input
-                    type="radio"
-                    name="payerId"
-                    value={participant.id}
-                    checked={selected}
-                    required
-                    onChange={() => setPayer(participant.id)}
-                    className="sr-only"
-                  />
-                  {selected && <CheckIcon />}
-                  {displayNames.get(participant.id)}
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-
-        <SplitFields participants={participants} displayNames={displayNames} {...split} onChange={setSplit} />
+        {/* 「詳細割り勘」を閉じているときも送れるよう、支払者は選ぶ欄とは別に持つ */}
+        <input type="hidden" name="payerId" value={payer} />
+        <SplitFields participants={participants} displayNames={displayNames} payerName={displayNames.get(payer)} {...split} onChange={setSplit}>
+          {/* 支払者は1人だけ選ぶ。見た目はチップ */}
+          <fieldset className="flex min-w-0 flex-col">
+            <legend className={`${fieldLabelClass} mb-2.5`}>支払者</legend>
+            <div className="flex flex-wrap gap-2">
+              {payers.map((participant) => {
+                const selected = payer === participant.id;
+                return (
+                  <label
+                    key={participant.id}
+                    className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border-[1.5px] border-line-dashed bg-paper px-4 text-[15px] font-bold text-ink transition-colors has-checked:border-primary has-checked:bg-primary has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink"
+                  >
+                    <input
+                      type="radio"
+                      name="payer-choice"
+                      value={participant.id}
+                      checked={selected}
+                      onChange={() => setPayer(participant.id)}
+                      className="sr-only"
+                    />
+                    {selected && <CheckIcon />}
+                    {displayNames.get(participant.id)}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        </SplitFields>
         {nobodyPays && (
           <p role="alert" className="rounded-lg bg-[#FCECE8] px-4 py-3 text-sm font-bold text-pay">
             負担する人がいません。「詳細割り勘」で、1人以上を「なし」以外にしてください

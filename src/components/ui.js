@@ -8,7 +8,7 @@ export const textButtonClass =
   "inline-flex min-h-11 items-center px-2.5 text-sm font-bold text-ink-muted transition-colors focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
 
 export const textFieldClass =
-  "min-h-12 w-full min-w-0 rounded-lg border-[1.5px] border-line-dashed bg-paper px-3.5 text-base text-ink placeholder:text-ink-faint focus:border-primary focus:outline-2 focus:outline-offset-0 focus:outline-primary";
+  "min-h-12 w-full min-w-0 rounded-lg border-[1.5px] border-line-dashed bg-paper px-3.5 text-base text-ink focus:border-primary focus:outline-2 focus:outline-offset-0 focus:outline-primary";
 
 export const fieldLabelClass = "text-sm font-bold text-ink-sub";
 

@@ -39,7 +39,6 @@ export default function GuestProjectForm() {
             name="nickname"
             required
             maxLength={LIMITS.nickname}
-            placeholder="例：たろう"
             className={textFieldClass}
           />
         </label>
