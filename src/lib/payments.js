@@ -19,6 +19,19 @@ export function applyPaymentChange(payments, change) {
   }
 }
 
+// 新しい支払いのID。送る前に画面側で決めておき、送り直したときに同じ支払いだと分かるようにする（二重の記録を防ぐ）
+export function createPaymentId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// 保存できなかった入力を、入力し直してもらうもの（retry）と、もうその必要がないもの（settled）に分けて、1つずつ返す。
+// 必要がないのは、返事だけが途切れて実は記録できていた支払いと、ほかの人がもう削除していた支払いの編集
+export function sortFailedInputs(failedInputs, payments) {
+  const savedIds = new Set(payments.map((payment) => payment.id));
+  const isSettled = ({ kind, id }) => savedIds.has(id) === (kind === "add");
+  return { retry: failedInputs.find((input) => !isSettled(input)), settled: failedInputs.find(isSettled) };
+}
+
 // 支払い記録の絞り込み。payerIds に入っている人の支払いだけにする（空なら全員分）。
 // hideExcluded なら、精算に入れない支払いも隠す
 export function filterPayments(payments, { payerIds = [], hideExcluded = false } = {}) {

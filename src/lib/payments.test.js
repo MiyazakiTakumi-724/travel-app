@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyPaymentChange, filterPayments } from "./payments";
+import { applyPaymentChange, createPaymentId, filterPayments, sortFailedInputs } from "./payments";
+import { isId } from "./ids";
+import { canRefresh, isReachable } from "./useAutoRefresh";
 import { formatPeriod, formatSignedYen, formatTripPeriod, formatYen } from "./format";
 
 describe("applyPaymentChange", () => {
@@ -33,6 +35,50 @@ describe("applyPaymentChange", () => {
   it("元の配列は書き換えない", () => {
     applyPaymentChange(payments, { type: "delete", id: "a" });
     expect(payments).toHaveLength(3);
+  });
+});
+
+describe("createPaymentId", () => {
+  it("サーバーのIDのチェックを通る、毎回違うIDを作る", () => {
+    const ids = Array.from({ length: 100 }, createPaymentId);
+    expect(ids.every(isId)).toBe(true);
+    expect(new Set(ids).size).toBe(100);
+  });
+});
+
+describe("sortFailedInputs（保存できなかった入力）", () => {
+  const add = { kind: "add", id: "new1" };
+  const edit = { kind: "edit", id: "a" };
+
+  it("記録も編集も、入力し直せるように返す", () => {
+    expect(sortFailedInputs([add, edit], [{ id: "a" }])).toEqual({ retry: add, settled: undefined });
+    expect(sortFailedInputs([edit], [{ id: "a" }])).toEqual({ retry: edit, settled: undefined });
+    expect(sortFailedInputs([], [{ id: "a" }])).toEqual({ retry: undefined, settled: undefined });
+  });
+
+  it("実は記録できていた支払いと、もう削除されている支払いの編集は、開き直さない", () => {
+    expect(sortFailedInputs([add], [{ id: "a" }, { id: "new1" }])).toEqual({ retry: undefined, settled: add });
+    expect(sortFailedInputs([edit], [])).toEqual({ retry: undefined, settled: edit });
+  });
+});
+
+describe("canRefresh（自動の読み直し）", () => {
+  const ready = { visible: true, online: true, paused: false, entering: false, elapsedMs: 20000 };
+
+  it("画面を見ていて、何もしていないときだけ読み直す", () => {
+    expect(canRefresh(ready)).toBe(true);
+    // 入力中・電波がないときに読み直すと、失敗したときにページごと開き直され、入力した内容が消える
+    for (const change of [{ visible: false }, { online: false }, { paused: true }, { entering: true }, { elapsedMs: 1000 }]) {
+      expect(canRefresh({ ...ready, ...change })).toBe(false);
+    }
+  });
+
+  it("読み直す前に、サーバーに届くかを小さなファイルで確かめる", async () => {
+    const calls = [];
+    expect(await isReachable(async (...args) => calls.push(args))).toBe(true);
+    // 前に受け取ったものを使うと、つながっていなくても届いたことになってしまう
+    expect(calls).toEqual([["/favicon.ico", expect.objectContaining({ method: "HEAD", cache: "no-store" })]]);
+    expect(await isReachable(async () => { throw new TypeError("Failed to fetch"); })).toBe(false);
   });
 });
 

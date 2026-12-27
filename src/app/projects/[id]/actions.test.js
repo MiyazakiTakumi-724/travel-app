@@ -288,6 +288,34 @@ describe("支払いを直せる人（幹事だけ）", () => {
   });
 });
 
+describe("同じ支払いを送り直したとき", () => {
+  const drinks = (amount = "3000") => form([["payerId", "pMember"], ["memo", "飲み物"], ["amount", amount], ["weight", "pOwner:200"], ["weight", "pQuiet:0"]]);
+  const recorded = () => db.payments.filter((p) => p.memo === "飲み物");
+
+  it("前の送信が届いていれば、二重に記録せずに成功とする", async () => {
+    expect(await addPayment("trip", drinks(), "new1")).toEqual({ ok: true });
+    // DB は、割合の並び順を変えて返すことがある
+    recorded()[0].weights = { pQuiet: 0, pOwner: 200 };
+    expect(await addPayment("trip", drinks(), "new1")).toEqual({ ok: true });
+    expect(recorded()).toHaveLength(1);
+  });
+
+  it("前の送信が届いていて、内容を変えて送り直したら、変わっていないことを知らせる", async () => {
+    await addPayment("trip", drinks(), "new1");
+    expect((await addPayment("trip", drinks("5000"), "new1")).error).toContain("さきほどの送信で記録できていました");
+    expect(recorded()).toEqual([expect.objectContaining({ amount: 3000 })]);
+  });
+
+  it("ほかのプロジェクトの支払いと同じID・おかしなIDでは記録しない", async () => {
+    db.payments.push({ id: "theirs", payerId: "pOther", memo: "よそ", amount: 1, projectId: "other" });
+    expect((await addPayment("trip", drinks(), "theirs")).error).toBeDefined();
+    for (const id of ["../x", { not: "" }, 5, null, ""]) {
+      expect(await addPayment("trip", drinks(), id)).toEqual({ error: "入力内容を確認してください" });
+    }
+    expect(recorded()).toHaveLength(0);
+  });
+});
+
 describe("editPayment / deletePayment", () => {
   beforeEach(() => loginAs("owner"));
   const edited = () => form([["payerId", "pMember"], ["memo", "書き換え"], ["amount", "1"]]);

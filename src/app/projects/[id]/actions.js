@@ -17,6 +17,7 @@ import { parseRestoredDate } from "@/lib/restore";
 
 const NOBODY_PAYS = { error: "負担する人を1人以上選んでください" };
 const PAYMENT_NOT_FOUND = { error: "この支払いはすでに削除されています。保存できませんでした" };
+const ALREADY_RECORDED = { error: "この支払いは、さきほどの送信で記録できていました。一覧で内容を確かめてください" };
 const MEMBER_NOT_FOUND = { error: "メンバーが見つかりません" };
 
 export async function editProject(projectId, formData) {
@@ -241,17 +242,37 @@ async function checkPaymentPeople(projectId, data) {
   return null;
 }
 
+const isSamePayment = (saved, data) => {
+  const ids = Object.keys(data.weights);
+  return (
+    ["payerId", "memo", "amount", "alcohol"].every((key) => saved[key] === data[key]) &&
+    Object.keys(saved.weights).length === ids.length &&
+    ids.every((id) => saved.weights[id] === data.weights[id])
+  );
+};
+
 // 支払いを記録する。メンバーなら誰でもできる（直したり消したりできるのは幹事だけ）。
-export async function addPayment(projectId, formData) {
+// paymentId は画面側で決めたID。電波が悪いと、記録できたのに返事だけが届かず、同じ支払いが送り直されることがある。
+// 同じIDがもうあれば、前の送信が届いていたということなので、二重には記録しない
+export async function addPayment(projectId, formData, paymentId) {
   const { error: actorError } = await requireParticipant(projectId);
   if (actorError) return actorError;
+  if (paymentId !== undefined && !isId(paymentId)) return INVALID_INPUT;
 
   const { data, error } = parsePaymentForm(formData);
   if (error) return { error };
   const peopleError = await checkPaymentPeople(projectId, data);
   if (peopleError) return peopleError;
 
-  await prisma.payment.create({ data: { ...data, projectId } });
+  try {
+    await prisma.payment.create({ data: { ...data, id: paymentId, projectId } });
+  } catch (error) {
+    if (error?.code !== "P2002") throw error;
+    revalidatePath(`/projects/${projectId}`);
+    const saved = await prisma.payment.findFirst({ where: { id: paymentId, projectId } });
+    // 送り直す前に内容を変えていたら、変わっていないことを知らせる
+    return saved && isSamePayment(saved, data) ? { ok: true } : ALREADY_RECORDED;
+  }
 
   revalidatePath(`/projects/${projectId}`);
   return { ok: true };

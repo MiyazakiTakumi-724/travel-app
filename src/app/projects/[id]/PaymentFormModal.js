@@ -7,8 +7,9 @@ import { LIMITS } from "@/lib/limits";
 import { isNobodyPaying } from "@/lib/split";
 import SplitFields from "./SplitFields";
 
-// 支払いの記録・編集のシート。金額・内容・支払者（1人）と、必要なら割り方を入れる
-export default function PaymentFormModal({ title, participants, displayNames, defaultValues, defaultPayerId, memoExample, onSubmit, onCancel, onDelete, isPending, submitLabel }) {
+// 支払いの記録・編集のシート。金額・内容・支払者（1人）と、必要なら割り方を入れる。
+// error は保存できなかった理由（入力した内容のまま開き直すとき）、note はボタンの上に出す補足
+export default function PaymentFormModal({ title, participants, displayNames, defaultValues, defaultPayerId, memoExample, onSubmit, onCancel, onDelete, isPending, submitLabel, error, note }) {
   // 新規のときは自分を支払者にしておく（自分で払った分を記録することが一番多いため）
   const [payer, setPayer] = useState(defaultValues?.payerId ?? defaultPayerId ?? participants[0]?.id ?? "");
   // 割り方。お酒代かどうかと、割合を選んだ人の割合（{ 参加者のID: 割合 }）
@@ -28,6 +29,12 @@ export default function PaymentFormModal({ title, participants, displayNames, de
         }}
         className="flex flex-col gap-5"
       >
+        {error && (
+          <p role="alert" className="rounded-lg bg-[#FCECE8] px-4 py-3 text-sm font-bold text-pay">
+            {error}
+          </p>
+        )}
+
         <label className="flex flex-col gap-1.5">
           <span className={fieldLabelClass}>金額</span>
           <span className="flex items-center gap-2 border-b-2 border-ink pb-1.5 focus-within:border-primary">
@@ -94,6 +101,7 @@ export default function PaymentFormModal({ title, participants, displayNames, de
           </p>
         )}
 
+        {note && <p className="-mb-2 text-xs leading-relaxed text-ink-muted">{note}</p>}
         <ModalActions submitLabel={submitLabel} onCancel={onCancel} disabled={isPending || nobodyPays} />
 
         {onDelete && (

@@ -80,6 +80,8 @@ describe("精算に入れない支払い", () => {
 
 describe("支払いを直せる人（幹事だけ）", () => {
   const payments = [{ id: "a", payerId: "はなこ", memo: "炭", amount: 1000 }];
+  const sheet = (props) =>
+    renderToStaticMarkup(<PaymentFormModal title="支払いを記録" participants={[member("はなこ")]} displayNames={new Map([["はなこ", "はなこ"]])} submitLabel="記録する" {...props} />);
 
   it("幹事でない人には、自分が払った支払いでも、編集とチェックを出さない", () => {
     const html = render({ payments }, "はなこ");
@@ -95,6 +97,14 @@ describe("支払いを直せる人（幹事だけ）", () => {
     expect(html).toContain("「炭」を編集");
     expect(html).toContain("「炭」を精算に入れない");
     expect(html).not.toContain("記録した支払いを直せるのは、幹事だけです");
+  });
+
+  it("記録のシートに、補足と、保存できなかった理由を出せる", () => {
+    const html = sheet({ note: "記録したあとは、幹事だけが直せます", error: "保存できませんでした", defaultValues: { payerId: "はなこ", memo: "炭", amount: 1000 } });
+    expect(html).toContain("記録したあとは、幹事だけが直せます");
+    expect(html).toMatch(/role="alert"[^>]*>[^<]*保存できませんでした/);
+    expect(html).toMatch(/name="amount"[^>]*value="1000"/);
+    expect(sheet()).not.toContain('role="alert"');
   });
 });
 

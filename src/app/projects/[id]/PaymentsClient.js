@@ -16,7 +16,7 @@ import PaymentFormModal from "./PaymentFormModal";
 import PaymentRow from "./PaymentRow";
 import InviteLinkBox from "./InviteLinkBox";
 import { buildDisplayNames, calculateSettlements, countedPayments } from "@/lib/settlement";
-import { applyPaymentChange, filterPayments } from "@/lib/payments";
+import { applyPaymentChange, createPaymentId, filterPayments, sortFailedInputs } from "@/lib/payments";
 import { parsePaymentForm } from "@/lib/paymentInput";
 import { isEvenSplit } from "@/lib/split";
 import { useAutoRefresh } from "@/lib/useAutoRefresh";
@@ -133,34 +133,41 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
   // サーバーの返事を待たずに支払い一覧へ先に反映する。処理が終わると最新のデータに置き換わる
   const [payments, applyOptimistic] = useOptimistic(project.payments, applyPaymentChange);
 
+  // 保存できなかった支払いの入力。通信が切れたときなどに打ち直さなくて済むよう、入力した内容のままシートを開き直す
+  const [failedInputs, setFailedInputs] = useState([]);
+  const { retry, settled } = sortFailedInputs(failedInputs, project.payments);
+  const dropFailedInput = (input) => setFailedInputs((current) => current.filter((item) => item !== input));
+
+  // kind は "add"（記録）か "edit"（編集）
+  const submitPayment = (kind, id, formData) => {
+    const values = parsePaymentForm(formData).data;
+    startTransition(async () => {
+      applyOptimistic(
+        kind === "add" ? { type: "add", payments: [{ id: `pending-${id}`, ...values }] } : { type: "edit", id, changes: values }
+      );
+      const { error } = await track(() =>
+        runServerAction(() => (kind === "add" ? addPayment(project.id, formData, id) : editPayment(project.id, id, formData)))
+      );
+      if (error) setFailedInputs((current) => [...current, { kind, id, values, error }]);
+    });
+  };
+
   const handleAddPayment = (formData) => {
     setIsOpen(false);
-    startTransition(async () => {
-      applyOptimistic({
-        type: "add",
-        payments: [
-          {
-            id: `pending-${Date.now()}`,
-            ...parsePaymentForm(formData).data,
-          },
-        ],
-      });
-      await save(() => addPayment(project.id, formData));
-    });
+    submitPayment("add", createPaymentId(), formData);
   };
 
   const handleEditPayment = (formData) => {
     // React Compiler が依存値として描画時に読むので、編集中でないとき（null）でも落ちないようにする
     const paymentId = editingPayment?.id;
     setEditingPayment(null);
-    startTransition(async () => {
-      applyOptimistic({
-        type: "edit",
-        id: paymentId,
-        changes: parsePaymentForm(formData).data,
-      });
-      await save(() => editPayment(project.id, paymentId, formData));
-    });
+    submitPayment("edit", paymentId, formData);
+  };
+
+  const handleRetry = (formData) => {
+    if (!retry) return;
+    dropFailedInput(retry);
+    submitPayment(retry.kind, retry.id, formData);
   };
 
   // 確認ダイアログは出さずにすぐ消し、代わりに「元に戻す」を数秒間表示する
@@ -234,6 +241,8 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
   };
 
   const displayNames = buildDisplayNames(project.participants);
+  // 記録のシートに出す補足。幹事でない人はあとから直せないので、送る前に知らせる
+  const addNote = isOwner ? undefined : "記録したあとは、幹事だけが直せます。";
   // 退会した人を除いたメンバーの人数
   const activeMemberCount = project.participants.filter((p) => !p.retired).length;
   // 日程調整で自分がやること（行ける日の提出・仮決定・○×の回答）があれば、日程タブに印を付ける
@@ -567,6 +576,7 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
           memoExample={words.memoExample}
           onSubmit={handleAddPayment}
           onCancel={() => setIsOpen(false)}
+          note={addNote}
           isPending={isPending}
           submitLabel="記録する"
         />
@@ -587,8 +597,26 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
         />
       )}
 
+      {/* 保存できなかった入力。ほかのシートを開いているときは、閉じるまで待つ */}
+      {retry && !isOpen && !editingPayment && !isEditingProject && !isInviting && (
+        <PaymentFormModal
+          key={retry.id}
+          title={retry.kind === "add" ? "支払いを記録" : "支払いを編集"}
+          participants={project.participants}
+          displayNames={displayNames}
+          defaultValues={retry.values}
+          memoExample={words.memoExample}
+          onSubmit={handleRetry}
+          onCancel={() => dropFailedInput(retry)}
+          isPending={isPending}
+          submitLabel={retry.kind === "add" ? "記録する" : "更新する"}
+          error={retry.error}
+          note={retry.kind === "add" ? addNote : undefined}
+        />
+      )}
+
       {/* 画面下のお知らせ（保存の失敗・削除の取り消し）。スマホでは下部バーとタブの上に出す */}
-      {(saveError || deletedPayment) && (
+      {(saveError || settled || deletedPayment) && (
         <div className="fixed inset-x-4 bottom-[calc(8.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-md flex-col gap-2 lg:bottom-8">
           {saveError && (
             <div
@@ -597,6 +625,23 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
               <span className="min-w-0 py-1.5">{saveError}</span>
               <button
                 onClick={() => setSaveError("")}
+                aria-label="閉じる"
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
+                <CloseIcon />
+              </button>
+            </div>
+          )}
+          {settled && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 rounded-xl bg-ink py-2 pr-2 pl-4.5 text-sm font-bold text-white shadow-[0_12px_28px_rgb(16_53_74/0.35)]">
+              <span className="min-w-0 py-1.5 wrap-anywhere">
+                {settled.kind === "add"
+                  ? `「${settled.values.memo || "支払い"}」は、さきほどの送信で記録できていました。一覧で内容を確かめてください`
+                  : `「${settled.values.memo || "支払い"}」は、すでに削除されています。保存できませんでした`}
+              </span>
+              <button
+                onClick={() => dropFailedInput(settled)}
                 aria-label="閉じる"
                 className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
                 <CloseIcon />
