@@ -23,6 +23,36 @@ function Line({ label, amount, muted, signed }) {
 
 const Divider = () => <hr className="my-3.5 border-0 border-t-2 border-dashed border-line-dashed" />;
 
+// 送金の一覧。送る人（左）から受け取る人（右）へ矢印を引き、その上に金額をのせる。
+// 自分が受け取る矢印は青、自分が払う矢印は赤にして、ほかの人どうしの送金と見分ける
+function TransferList({ transfers, currentParticipantId, nameOf, large = false }) {
+  const toneOfTransfer = ({ from, to }) =>
+    to === currentParticipantId ? "text-primary" : from === currentParticipantId ? "text-pay" : "text-ink-faint";
+  return (
+    <ul className={large ? "mt-1 text-base" : "divide-y divide-line-soft text-[15px]"}>
+      {transfers.map((transfer, index) => (
+        <li key={index} className={`flex items-center gap-3 ${large ? "py-2" : "py-2.5"}`}>
+          <span className="max-w-[36%] shrink-0 leading-snug font-bold wrap-anywhere">
+            {nameOf(transfer.from)}
+            <span className="sr-only"> から </span>
+          </span>
+          <span className={`flex min-w-0 flex-1 flex-col items-center ${toneOfTransfer(transfer)}`}>
+            <span className={`amount leading-tight text-ink ${large ? "text-xl" : "text-base"}`}>{formatYen(transfer.amount)}</span>
+            <span
+              aria-hidden="true"
+              className="relative mt-1 mb-1.5 h-0.5 w-full bg-current after:absolute after:-top-[5px] after:-right-0.5 after:border-y-[6px] after:border-l-[9px] after:border-y-transparent after:border-l-current"
+            />
+          </span>
+          <span className="max-w-[36%] shrink-0 text-right leading-snug font-bold wrap-anywhere">
+            {nameOf(transfer.to)}
+            <span className="sr-only"> へ </span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 // 折りたたみ。最初から開いておくかは defaultOpen で決める
 function Fold({ title, defaultOpen = false, children }) {
   return (
@@ -70,13 +100,10 @@ export default function SettlementReceipt({
   const paidOf = (id) => summary.rows.find((row) => row.id === id)?.paid ?? 0;
   const retiredPaidMost = participants.some((p) => p.retired && paidOf(p.id) >= paidOf(summary.rounding?.id));
   const me = summary.rows.find((row) => row.id === currentParticipantId) ?? { paid: 0, share: 0, balance: 0 };
-  const isReceiving = me.balance > 0;
-  const myLabel = isReceiving ? "あなたが受け取る金額" : me.balance < 0 ? "あなたが支払う金額" : "あなたの精算";
+  const myLabel = me.balance > 0 ? "あなたが受け取る金額" : me.balance < 0 ? "あなたが支払う金額" : "あなたの精算";
   // 100円単位にまるめて動いた分。これも並べれば、払った額・負担額と足して、上の金額になる
   const myRounding = me.balance - (me.paid - me.share);
-  const isMine = (transfer) => transfer.from === currentParticipantId || transfer.to === currentParticipantId;
-  const myTransfers = summary.transfers.filter(isMine);
-  const nameOf = (id) => `${displayNames.get(id)}${id === currentParticipantId ? "（あなた）" : ""}`;
+  const myTransfers = summary.transfers.filter(({ from, to }) => from === currentParticipantId || to === currentParticipantId);
 
   return (
     <div className="flex w-full max-w-xl flex-col gap-3">
@@ -96,17 +123,12 @@ export default function SettlementReceipt({
               {summary.transfers.length === 0 ? "精算の必要はありません" : "あなたの送金・受け取りはありません"}
             </p>
           ) : (
-            <ul className="mt-1.5">
-              {myTransfers.map((transfer, index) => (
-                <li key={index} className="flex items-baseline justify-between gap-3 py-1.5 text-base">
-                  <span className="min-w-0 wrap-anywhere">
-                    <span className="font-bold">{displayNames.get(isReceiving ? transfer.from : transfer.to)}</span>
-                    <span className="text-sm text-ink-sub"> {isReceiving ? "から" : "へ"}</span>
-                  </span>
-                  <span className="shrink-0 amount text-xl">{formatYen(transfer.amount)}</span>
-                </li>
-              ))}
-            </ul>
+            <TransferList
+              transfers={myTransfers}
+              currentParticipantId={currentParticipantId}
+              nameOf={(id) => (id === currentParticipantId ? "あなた" : displayNames.get(id))}
+              large
+            />
           )}
 
           <Divider />
@@ -144,16 +166,16 @@ export default function SettlementReceipt({
         {summary.transfers.length === 0 ? (
           <p className="text-sm text-ink-sub">精算の必要はありません</p>
         ) : (
-          <ul className="divide-y divide-line-soft">
-            {summary.transfers.map((transfer, index) => (
-              <li key={index} className={`flex items-baseline justify-between gap-3 py-2 text-[15px] ${isMine(transfer) ? "font-bold" : ""}`}>
-                <span className="min-w-0 wrap-anywhere">
-                  {nameOf(transfer.from)} <span className="text-pay">→</span> {nameOf(transfer.to)}
-                </span>
-                <span className="shrink-0 amount text-base">{formatYen(transfer.amount)}</span>
-              </li>
-            ))}
-          </ul>
+          <TransferList
+            transfers={summary.transfers}
+            currentParticipantId={currentParticipantId}
+            nameOf={(id) => (
+              <>
+                {displayNames.get(id)}
+                {id === currentParticipantId && <span className="block text-xs text-ink-muted">（あなた）</span>}
+              </>
+            )}
+          />
         )}
       </Fold>
 
