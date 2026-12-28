@@ -23,19 +23,25 @@ function Line({ label, amount, muted, signed }) {
 
 const Divider = () => <hr className="my-3.5 border-0 border-t-2 border-dashed border-line-dashed" />;
 
+// 送金の一覧に出す名前。幅が足りないときは長い名前だけを折り返し、4文字までの短い名前は途中で折らない
+function TransferName({ children }) {
+  return <span className={children.length <= 4 ? "whitespace-nowrap" : undefined}>{children}</span>;
+}
+
 // 送金の一覧。「送る人 → 受け取る人　金額」の形で並べる。
+// 名前の長さが違っても矢印と受け取る人の位置が縦にそろうよう、4つの列の幅を全部の行で共有する（subgrid）。
 // 自分が受け取る矢印は青、自分が払う矢印は赤にして、ほかの人どうしの送金と見分ける
 function TransferList({ transfers, currentParticipantId, nameOf, large = false }) {
   const toneOfTransfer = ({ from, to }) =>
     to === currentParticipantId ? "text-primary" : from === currentParticipantId ? "text-pay" : "text-ink-faint";
   return (
-    <ul className={large ? "mt-1 text-base" : "divide-y divide-line-soft text-[15px]"}>
+    <ul className={`grid grid-cols-[auto_auto_auto_1fr] gap-x-2 ${large ? "mt-1 text-base" : "divide-y divide-line-soft text-[15px]"}`}>
       {transfers.map((transfer, index) => (
-        <li key={index} className={`flex items-baseline justify-between gap-3 ${large ? "py-1.5" : "py-2"}`}>
-          <span className="min-w-0 leading-snug font-bold wrap-anywhere">
-            {nameOf(transfer.from)} <span className={`mx-0.5 ${toneOfTransfer(transfer)}`}>→</span> {nameOf(transfer.to)}
-          </span>
-          <span className={`shrink-0 amount ${large ? "text-xl" : "text-base"}`}>{formatYen(transfer.amount)}</span>
+        <li key={index} className={`col-span-4 grid grid-cols-subgrid items-baseline ${large ? "py-1.5" : "py-2"}`}>
+          <span className="leading-snug font-bold wrap-anywhere">{nameOf(transfer.from)}</span>
+          <span className={`font-bold ${toneOfTransfer(transfer)}`}>→</span>
+          <span className="leading-snug font-bold wrap-anywhere">{nameOf(transfer.to)}</span>
+          <span className={`text-right whitespace-nowrap amount ${large ? "text-xl" : "text-base"}`}>{formatYen(transfer.amount)}</span>
         </li>
       ))}
     </ul>
@@ -115,7 +121,7 @@ export default function SettlementReceipt({
             <TransferList
               transfers={myTransfers}
               currentParticipantId={currentParticipantId}
-              nameOf={(id) => (id === currentParticipantId ? "あなた" : displayNames.get(id))}
+              nameOf={(id) => <TransferName>{id === currentParticipantId ? "あなた" : displayNames.get(id)}</TransferName>}
               large
             />
           )}
@@ -158,7 +164,12 @@ export default function SettlementReceipt({
           <TransferList
             transfers={summary.transfers}
             currentParticipantId={currentParticipantId}
-            nameOf={(id) => `${displayNames.get(id)}${id === currentParticipantId ? "（あなた）" : ""}`}
+            nameOf={(id) => (
+              <>
+                <TransferName>{displayNames.get(id)}</TransferName>
+                {id === currentParticipantId && <span className="inline-block text-xs whitespace-nowrap text-ink-muted">（あなた）</span>}
+              </>
+            )}
           />
         )}
       </Fold>

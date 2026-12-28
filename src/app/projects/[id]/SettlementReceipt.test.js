@@ -80,7 +80,7 @@ describe("折りたたみ", () => {
     expect(part.match(/<li/g)).toHaveLength(4);
     expect(textOf(part)).toContain("佐藤 → はなこ ¥1,710");
     // 画面を人に見せることもあるので、自分のところにも名前を出す
-    expect(textOf(part)).toContain("田中部長 → まさのり（あなた） ¥5,090");
+    expect(textOf(part)).toContain("田中部長 → まさのり （あなた） ¥5,090");
   });
 
   it("全員の送金は、集金を確かめる幹事だけ、最初から開いておく", () => {
@@ -95,6 +95,18 @@ describe("折りたたみ", () => {
     expect(text).toContain("支払いの合計（2件） ¥25,450");
     expect(text).toContain("1人あたり（÷ 5人） ¥5,090");
     expect(text).toContain("佐藤 ¥0 ¥5,090 -¥5,090");
+  });
+
+  it("送金の一覧では、短い名前を途中で折り返さず、長い名前だけ折り返す", () => {
+    const part = fold(render("佐藤"), "全員の送金");
+    expect(part).toContain('<span class="whitespace-nowrap">まさのり</span>');
+    expect(part).toContain('<span class="whitespace-nowrap">田中部長</span>');
+
+    const longName = "とても長い名前の人";
+    const displayNames = new Map(participants.map((p) => [p.id, p.id === "田中部長" ? longName : p.name]));
+    const renamed = fold(render("佐藤", { displayNames }), "全員の送金");
+    expect(renamed).toContain(longName);
+    expect(renamed).not.toContain(`<span class="whitespace-nowrap">${longName}</span>`);
   });
 
   it("メンバーごとの表は、収支だけがまるめた金額のとき、そのことを書く", () => {
