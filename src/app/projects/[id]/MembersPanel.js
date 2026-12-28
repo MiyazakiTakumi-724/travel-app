@@ -15,7 +15,6 @@ import { wordsOf } from "@/lib/projectKind";
 
 const BADGE_CLASS = {
   organizer: "bg-sky-ground text-ink-sub",
-  guest: "border border-line-dashed text-ink-muted",
   retired: "bg-line-soft/60 text-ink-muted",
   noAlcohol: "border border-line-dashed text-ink-muted",
   me: "bg-primary text-white",
@@ -213,7 +212,6 @@ export default function MembersPanel({ project, displayNames, payments, currentP
                 <span className={`min-w-0 font-bold wrap-break-word ${participant.retired ? "text-ink-muted" : ""}`}>{nameOf(participant)}</span>
                 <span className="flex flex-wrap gap-1.5">
                   {participant.isOwner && <Badge kind="organizer">幹事</Badge>}
-                  {participant.isGuest && <Badge kind="guest">ゲスト</Badge>}
                   {participant.retired && <Badge kind="retired">退会済み</Badge>}
                   {participant.noAlcohol && <Badge kind="noAlcohol">お酒なし</Badge>}
                   {isMe && <Badge kind="me">あなた</Badge>}

@@ -78,6 +78,15 @@ describe("精算に入れない支払い", () => {
   });
 });
 
+describe("メンバーの一覧", () => {
+  it("幹事・お酒なし・あなた の印は付けるが、ゲストかどうかは出さない", () => {
+    const html = render({ participants: [member("まさのり", { isOwner: true }), member("はなこ", { isGuest: true, noAlcohol: true })] });
+    const list = html.slice(html.indexOf('id="panel-members"')).match(/<ul.*?<\/ul>/s)[0];
+    for (const text of ["はなこ", "幹事", "お酒なし", "あなた"]) expect(list).toContain(text);
+    expect(list).not.toContain("ゲスト");
+  });
+});
+
 describe("支払いを直せる人（記録した人と幹事だけ）", () => {
   const payments = [
     { id: "a", payerId: "はなこ", createdById: "まさのり", memo: "食材", amount: 6000 },
