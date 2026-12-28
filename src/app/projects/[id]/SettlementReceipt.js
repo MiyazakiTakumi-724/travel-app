@@ -6,49 +6,48 @@ import { describeSplit } from "@/lib/split";
 
 const toneOf = (amount) => (amount > 0 ? "text-primary" : amount < 0 ? "text-pay" : "text-ink-faint");
 
-// レシートの中の小見出し
+// 内訳の中の小見出し
 function Label({ children }) {
-  return <p className="mb-1.5 text-xs font-bold text-ink-muted">{children}</p>;
+  return <p className="mb-1.5 text-[13px] font-bold text-ink-muted">{children}</p>;
 }
 
-function Line({ label, amount, muted }) {
+// 項目と金額の1行。signed なら、足す・引くが分かるように符号を付ける
+function Line({ label, amount, muted, signed }) {
   return (
     <div className={`flex justify-between gap-3 py-0.5 ${muted ? "text-[13px] text-ink-muted" : "text-sm"}`}>
       <span className="min-w-0">{label}</span>
-      <span className="shrink-0 amount text-[15px]">{formatYen(amount)}</span>
+      <span className="shrink-0 amount text-[15px]">{signed ? formatSignedYen(amount) : formatYen(amount)}</span>
     </div>
   );
 }
 
 const Divider = () => <hr className="my-3.5 border-0 border-t-2 border-dashed border-line-dashed" />;
 
-// 「受け取る金額／支払う金額」の見出し
-const balanceLabel = (balance, who) =>
-  balance > 0 ? `${who}が受け取る金額` : balance < 0 ? `${who}が支払う金額` : `${who}の精算`;
-
-// 送金の一覧。自分の名前には「（あなた）」を付ける
-function TransferList({ transfers, nameOf }) {
+// 折りたたみ。最初から開いておくかは defaultOpen で決める
+function Fold({ title, defaultOpen = false, children }) {
   return (
-    <ul className="flex flex-col">
-      {transfers.map((transfer, index) => (
-        <li key={index} className="flex justify-between gap-3 py-1 text-sm">
-          <span className="min-w-0 wrap-break-word">
-            {nameOf(transfer.from)} <span className="text-pay">→</span> {nameOf(transfer.to)}
-          </span>
-          <span className="shrink-0 amount text-[15px]">{formatYen(transfer.amount)}</span>
-        </li>
-      ))}
-    </ul>
+    <details open={defaultOpen || undefined} className="group rounded-xl bg-paper">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4.5 font-bold focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+        <span
+          aria-hidden="true"
+          className="text-ink-muted transition-transform motion-reduce:transition-none group-open:rotate-180">
+          ▾
+        </span>
+        {title}
+      </summary>
+      <div className="px-4.5 pb-4.5">{children}</div>
+    </details>
   );
 }
 
-// 精算タブ。計算の流れ（支払い → メンバーごとの内訳 → あなたの精算 → あなたの送金のしかた）を1枚のレシートで見せ、
-// ほかのメンバーの精算は、その下に折りたたんで置く。onToggleRound は幹事のときだけ渡す（100円単位の切り替えを出す）
+// 精算タブ。いちばん知りたい「自分はいくら、だれと」を最初のレシートに大きく出し、
+// 全員の送金と計算の内訳は、その下に折りたたんで置く
 export default function SettlementReceipt({
   participants,
   payments,
   displayNames,
   currentParticipantId,
+  isOwner,
   roundTo100,
   onToggleRound,
   onRecord,
@@ -70,111 +69,60 @@ export default function SettlementReceipt({
   // 100円単位の差額は、退会した人には持たせない。いちばん多く払ったのが退会した人なら、そのことも書く
   const paidOf = (id) => summary.rows.find((row) => row.id === id)?.paid ?? 0;
   const retiredPaidMost = participants.some((p) => p.retired && paidOf(p.id) >= paidOf(summary.rounding?.id));
-  const myBalance = summary.rows.find((row) => row.id === currentParticipantId)?.balance ?? 0;
-  const myLabel = balanceLabel(myBalance, "あなた");
+  const me = summary.rows.find((row) => row.id === currentParticipantId) ?? { paid: 0, share: 0, balance: 0 };
+  const isReceiving = me.balance > 0;
+  const myLabel = isReceiving ? "あなたが受け取る金額" : me.balance < 0 ? "あなたが支払う金額" : "あなたの精算";
+  // 100円単位にまるめて動いた分。これも並べれば、払った額・負担額と足して、上の金額になる
+  const myRounding = me.balance - (me.paid - me.share);
+  const isMine = (transfer) => transfer.from === currentParticipantId || transfer.to === currentParticipantId;
+  const myTransfers = summary.transfers.filter(isMine);
   const nameOf = (id) => `${displayNames.get(id)}${id === currentParticipantId ? "（あなた）" : ""}`;
-  const involves = (id) => (transfer) => transfer.from === id || transfer.to === id;
-  const myTransfers = summary.transfers.filter(involves(currentParticipantId));
-  const others = summary.rows.filter((row) => row.id !== currentParticipantId);
 
   return (
     <div className="flex w-full max-w-xl flex-col gap-3">
       {/* 下の端をギザギザにしたレシート */}
       <div className="drop-shadow-[0_12px_16px_rgb(21_128_196/0.14)]">
-        <div className="receipt bg-white px-5 pt-5.5 pb-8 sm:px-6.5">
-          <h2 className="text-center heading text-lg">精算レシート</h2>
-          <p className="mt-0.5 text-center text-xs text-ink-muted">{participants.length}人で精算</p>
-
-          <Divider />
-          <Label>支払い</Label>
-          <Line label={`支払いの合計（${summary.count}件）`} amount={summary.total} />
-          {summary.unevenPayments.length === 0 ? (
-            <Line label={`1人あたり（÷ ${participants.length}人）`} amount={summary.share} />
-          ) : (
-            summary.evenTotal > 0 && (
-              <Line label={`1人あたり（${formatYen(summary.evenTotal)} ÷ ${participants.length}人）`} amount={summary.share} />
-            )
-          )}
-          {summary.unevenPayments.length > 0 && (
-            <div className="mt-2.5">
-              <Label>割り方を変えた支払い</Label>
-              <ul>
-                {summary.unevenPayments.map((payment) => (
-                  <li key={payment.id}>
-                    <Line label={payment.memo || `${displayNames.get(payment.payerId)}の支払い`} amount={payment.amount} />
-                    <p className="text-[12px] leading-relaxed text-ink-muted wrap-anywhere">
-                      {describeSplit(payment, participants, (id) => displayNames.get(id))}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {summary.remainder > 0 && (
-            <p className="mt-0.5 text-[12px] leading-relaxed text-ink-muted">
-              割り切れない{summary.remainder}円は、多く払った{summary.extraIds.map((id) => displayNames.get(id)).join("・")}が1円ずつ負担します
-            </p>
-          )}
-
-          {summary.excludedCount > 0 && (
-            <div className="mt-2.5">
-              <Line label={`精算に入れない支払い（${summary.excludedCount}件）`} amount={summary.excludedTotal} muted />
-            </div>
-          )}
-
-          <Divider />
-          <Label>メンバーごとの内訳</Label>
-          <table className="w-full border-collapse text-[13px]">
-            <thead>
-              <tr className="text-[11px] text-ink-muted">
-                <th className="w-[30%] pb-1 text-left font-bold">人</th>
-                <th className="pb-1 text-right font-bold">払った額</th>
-                <th className="pb-1 text-right font-bold">負担額</th>
-                <th className="pb-1 text-right font-bold">収支</th>
-              </tr>
-            </thead>
-            <tbody>
-              {summary.rows.map((row) => (
-                <tr key={row.id} className={row.id === currentParticipantId ? "font-bold" : ""}>
-                  {/* 名前は省略せず、長いときは折り返す */}
-                  <td className="py-1 pr-2 leading-snug wrap-anywhere">{displayNames.get(row.id)}</td>
-                  <td className="py-1 pl-1.5 text-right whitespace-nowrap amount">{formatYen(row.paid)}</td>
-                  <td className="py-1 pl-1.5 text-right whitespace-nowrap amount">{formatYen(row.share)}</td>
-                  <td className={`py-1 pl-1.5 text-right whitespace-nowrap amount ${toneOf(row.balance)}`}>{formatSignedYen(row.balance)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {summary.rounding && (
-            <p className="mt-2 text-[12px] leading-relaxed text-ink-muted wrap-anywhere">
-              収支と送金は100円単位にしています。差額の{summary.rounding.amount.toLocaleString("ja-JP")}円は、{retiredPaidMost && "退会した人を除いて、"}いちばん多く払った
-              {displayNames.get(summary.rounding.id)}が持ちます
-            </p>
-          )}
-
-          <Divider />
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <span className="text-sm font-bold">{myLabel}</span>
-            <span className={`amount text-[40px] leading-tight ${toneOf(myBalance)}`}>{formatYen(Math.abs(myBalance))}</span>
+        <div className="receipt bg-white px-5 pt-5 pb-8 sm:px-6.5">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="heading text-base">精算レシート</h2>
+            <p className="text-xs text-ink-muted">{participants.length}人で精算</p>
           </div>
 
           <Divider />
-          <Label>
-            あなたの送金のしかた{myTransfers.length > 0 ? `（${myTransfers.length}回）` : ""}
-          </Label>
+          <p className="text-sm font-bold text-ink-sub">{myLabel}</p>
+          <p className={`amount text-[48px] leading-tight ${toneOf(me.balance)}`}>{formatYen(Math.abs(me.balance))}</p>
           {myTransfers.length === 0 ? (
-            <p className="text-sm text-ink-sub">
+            <p className="mt-1 text-[15px] text-ink-sub">
               {summary.transfers.length === 0 ? "精算の必要はありません" : "あなたの送金・受け取りはありません"}
             </p>
           ) : (
-            <div className="font-bold">
-              <TransferList transfers={myTransfers} nameOf={nameOf} />
-            </div>
+            <ul className="mt-1.5">
+              {myTransfers.map((transfer, index) => (
+                <li key={index} className="flex items-baseline justify-between gap-3 py-1.5 text-base">
+                  <span className="min-w-0 wrap-anywhere">
+                    <span className="font-bold">{displayNames.get(isReceiving ? transfer.from : transfer.to)}</span>
+                    <span className="text-sm text-ink-sub"> {isReceiving ? "から" : "へ"}</span>
+                  </span>
+                  <span className="shrink-0 amount text-xl">{formatYen(transfer.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <Divider />
+          <Line label="あなたが払った額" amount={me.paid} />
+          <Line label="あなたの負担額" amount={-me.share} signed />
+          {myRounding !== 0 && <Line label="100円単位のまるめ" amount={myRounding} signed />}
+          {summary.rounding && (
+            <p className="mt-2 text-[13px] leading-relaxed text-ink-muted wrap-anywhere">
+              送金は100円単位にしています。差額の{summary.rounding.amount.toLocaleString("ja-JP")}円は、{retiredPaidMost && "退会した人を除いて、"}いちばん多く払った
+              {displayNames.get(summary.rounding.id)}が持ちます
+            </p>
           )}
         </div>
       </div>
 
-      {onToggleRound && (
+      {isOwner && (
         <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl bg-paper px-4.5 py-3.5">
           <input
             type="checkbox"
@@ -191,39 +139,85 @@ export default function SettlementReceipt({
         </label>
       )}
 
-      {/* ほかのメンバーの精算（最初は閉じておき、開くと1人ずつ見られる） */}
-      {others.length > 0 && (
-        <details className="group rounded-xl bg-paper">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4.5 font-bold focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
-            <span
-              aria-hidden="true"
-              className="text-ink-muted transition-transform motion-reduce:transition-none group-open:rotate-180">
-              ▾
-            </span>
-            ほかのメンバーの精算
-          </summary>
-          <ul className="flex flex-col px-4.5 pb-3">
-            {others.map((row) => {
-              const balance = row.balance;
-              const transfers = summary.transfers.filter(involves(row.id));
-              return (
-                <li key={row.id} className="border-t-2 border-dashed border-line-soft py-3.5">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                    <span className="text-sm font-bold">{balanceLabel(balance, `${displayNames.get(row.id)}さん`)}</span>
-                    <span className={`amount text-2xl ${toneOf(balance)}`}>{formatYen(Math.abs(balance))}</span>
-                  </div>
-                  <p className="mt-2 text-xs font-bold text-ink-muted">送金のしかた</p>
-                  {transfers.length === 0 ? (
-                    <p className="text-sm text-ink-sub">送金・受け取りはありません</p>
-                  ) : (
-                    <TransferList transfers={transfers} nameOf={nameOf} />
-                  )}
-                </li>
-              );
-            })}
+      {/* 幹事は集金を確かめるのに使うので、最初から開いておく */}
+      <Fold title={`全員の送金${summary.transfers.length > 0 ? `（${summary.transfers.length}回）` : ""}`} defaultOpen={isOwner}>
+        {summary.transfers.length === 0 ? (
+          <p className="text-sm text-ink-sub">精算の必要はありません</p>
+        ) : (
+          <ul className="divide-y divide-line-soft">
+            {summary.transfers.map((transfer, index) => (
+              <li key={index} className={`flex items-baseline justify-between gap-3 py-2 text-[15px] ${isMine(transfer) ? "font-bold" : ""}`}>
+                <span className="min-w-0 wrap-anywhere">
+                  {nameOf(transfer.from)} <span className="text-pay">→</span> {nameOf(transfer.to)}
+                </span>
+                <span className="shrink-0 amount text-base">{formatYen(transfer.amount)}</span>
+              </li>
+            ))}
           </ul>
-        </details>
-      )}
+        )}
+      </Fold>
+
+      <Fold title="計算の内訳">
+        <Label>支払い</Label>
+        <Line label={`支払いの合計（${summary.count}件）`} amount={summary.total} />
+        {summary.unevenPayments.length === 0 ? (
+          <Line label={`1人あたり（÷ ${participants.length}人）`} amount={summary.share} />
+        ) : (
+          summary.evenTotal > 0 && (
+            <Line label={`1人あたり（${formatYen(summary.evenTotal)} ÷ ${participants.length}人）`} amount={summary.share} />
+          )
+        )}
+        {summary.unevenPayments.length > 0 && (
+          <div className="mt-3">
+            <Label>割り方を変えた支払い</Label>
+            <ul>
+              {summary.unevenPayments.map((payment) => (
+                <li key={payment.id}>
+                  <Line label={payment.memo || `${displayNames.get(payment.payerId)}の支払い`} amount={payment.amount} />
+                  <p className="text-[13px] leading-relaxed text-ink-muted wrap-anywhere">
+                    {describeSplit(payment, participants, (id) => displayNames.get(id))}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {summary.remainder > 0 && (
+          <p className="mt-0.5 text-[13px] leading-relaxed text-ink-muted">
+            割り切れない{summary.remainder}円は、多く払った{summary.extraIds.map((id) => displayNames.get(id)).join("・")}が1円ずつ負担します
+          </p>
+        )}
+        {summary.excludedCount > 0 && (
+          <div className="mt-3">
+            <Line label={`精算に入れない支払い（${summary.excludedCount}件）`} amount={summary.excludedTotal} muted />
+          </div>
+        )}
+
+        <Divider />
+        <Label>メンバーごとの内訳</Label>
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr className="text-xs text-ink-muted">
+              <th className="w-[30%] pb-1 text-left font-bold">人</th>
+              <th className="pb-1 text-right font-bold">払った額</th>
+              <th className="pb-1 text-right font-bold">負担額</th>
+              <th className="pb-1 text-right font-bold">収支</th>
+            </tr>
+          </thead>
+          <tbody>
+            {summary.rows.map((row) => (
+              <tr key={row.id} className={row.id === currentParticipantId ? "font-bold" : ""}>
+                {/* 名前は省略せず、長いときは折り返す */}
+                <td className="py-1 pr-2 leading-snug wrap-anywhere">{displayNames.get(row.id)}</td>
+                <td className="py-1 pl-1.5 text-right whitespace-nowrap amount">{formatYen(row.paid)}</td>
+                <td className="py-1 pl-1.5 text-right whitespace-nowrap amount">{formatYen(row.share)}</td>
+                <td className={`py-1 pl-1.5 text-right whitespace-nowrap amount ${toneOf(row.balance)}`}>{formatSignedYen(row.balance)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {summary.rounding && <p className="mt-2 text-[13px] text-ink-muted">収支は、100円単位にまるめた金額です</p>}
+      </Fold>
     </div>
   );
 }

@@ -413,8 +413,9 @@ export default function PaymentsClient({ project, currentParticipantId, isOwner,
             payments={payments}
             displayNames={displayNames}
             currentParticipantId={currentParticipantId}
+            isOwner={isOwner}
             roundTo100={roundTo100}
-            onToggleRound={isOwner ? handleToggleRound : undefined}
+            onToggleRound={handleToggleRound}
             onRecord={() => setIsOpen(true)}
           />
         </section>
