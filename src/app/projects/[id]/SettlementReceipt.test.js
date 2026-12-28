@@ -27,20 +27,20 @@ const visible = (html) => textOf(html.replace(/<details.*?<\/details>/gs, ""));
 const fold = (html, title) => (html.match(/<details.*?<\/details>/gs) ?? []).find((part) => part.includes(title));
 
 describe("精算の画面で、最初に見えるもの", () => {
-  // 送る人 →（矢印の上に金額）→ 受け取る人 の順に並べる。「から」「へ」は読み上げ用
+  // 「送る人 → 受け取る人　金額」の順に並べる
   it("受け取る人には、金額と、相手から自分への矢印を出す", () => {
     const text = visible(render("まさのり"));
     expect(text).toContain("あなたが受け取る金額 ¥13,560");
-    expect(text).toContain("田中部長 から ¥5,090 あなた へ");
-    expect(text).toContain("鈴木 から ¥5,090 あなた へ");
-    expect(text).toContain("佐藤 から ¥3,380 あなた へ");
+    expect(text).toContain("田中部長 → あなた ¥5,090");
+    expect(text).toContain("鈴木 → あなた ¥5,090");
+    expect(text).toContain("佐藤 → あなた ¥3,380");
   });
 
   it("支払う人には、金額と、自分から相手への矢印を出す", () => {
     const text = visible(render("佐藤"));
     expect(text).toContain("あなたが支払う金額 ¥5,090");
-    expect(text).toContain("あなた から ¥3,380 まさのり へ");
-    expect(text).toContain("あなた から ¥1,710 はなこ へ");
+    expect(text).toContain("あなた → まさのり ¥3,380");
+    expect(text).toContain("あなた → はなこ ¥1,710");
   });
 
   it("自分が払った額と負担額で、なぜその金額かが分かる", () => {
@@ -78,9 +78,9 @@ describe("折りたたみ", () => {
   it("全員の送金は、1つの送金を1回だけ出す", () => {
     const part = fold(render("まさのり"), "全員の送金（4回）");
     expect(part.match(/<li/g)).toHaveLength(4);
-    expect(textOf(part)).toContain("佐藤 から ¥1,710 はなこ へ");
+    expect(textOf(part)).toContain("佐藤 → はなこ ¥1,710");
     // 画面を人に見せることもあるので、自分のところにも名前を出す
-    expect(textOf(part)).toContain("田中部長 から ¥5,090 まさのり （あなた） へ");
+    expect(textOf(part)).toContain("田中部長 → まさのり（あなた） ¥5,090");
   });
 
   it("全員の送金は、集金を確かめる幹事だけ、最初から開いておく", () => {

@@ -23,7 +23,7 @@ function Line({ label, amount, muted, signed }) {
 
 const Divider = () => <hr className="my-3.5 border-0 border-t-2 border-dashed border-line-dashed" />;
 
-// 送金の一覧。送る人（左）から受け取る人（右）へ矢印を引き、その上に金額をのせる。
+// 送金の一覧。「送る人 → 受け取る人　金額」の形で並べる。
 // 自分が受け取る矢印は青、自分が払う矢印は赤にして、ほかの人どうしの送金と見分ける
 function TransferList({ transfers, currentParticipantId, nameOf, large = false }) {
   const toneOfTransfer = ({ from, to }) =>
@@ -31,22 +31,11 @@ function TransferList({ transfers, currentParticipantId, nameOf, large = false }
   return (
     <ul className={large ? "mt-1 text-base" : "divide-y divide-line-soft text-[15px]"}>
       {transfers.map((transfer, index) => (
-        <li key={index} className={`flex items-center gap-3 ${large ? "py-2" : "py-2.5"}`}>
-          <span className="max-w-[36%] shrink-0 leading-snug font-bold wrap-anywhere">
-            {nameOf(transfer.from)}
-            <span className="sr-only"> から </span>
+        <li key={index} className={`flex items-baseline justify-between gap-3 ${large ? "py-1.5" : "py-2"}`}>
+          <span className="min-w-0 leading-snug font-bold wrap-anywhere">
+            {nameOf(transfer.from)} <span className={`mx-0.5 ${toneOfTransfer(transfer)}`}>→</span> {nameOf(transfer.to)}
           </span>
-          <span className={`flex min-w-0 flex-1 flex-col items-center ${toneOfTransfer(transfer)}`}>
-            <span className={`amount leading-tight text-ink ${large ? "text-xl" : "text-base"}`}>{formatYen(transfer.amount)}</span>
-            <span
-              aria-hidden="true"
-              className="relative mt-1 mb-1.5 h-0.5 w-full bg-current after:absolute after:-top-[5px] after:-right-0.5 after:border-y-[6px] after:border-l-[9px] after:border-y-transparent after:border-l-current"
-            />
-          </span>
-          <span className="max-w-[36%] shrink-0 text-right leading-snug font-bold wrap-anywhere">
-            {nameOf(transfer.to)}
-            <span className="sr-only"> へ </span>
-          </span>
+          <span className={`shrink-0 amount ${large ? "text-xl" : "text-base"}`}>{formatYen(transfer.amount)}</span>
         </li>
       ))}
     </ul>
@@ -169,12 +158,7 @@ export default function SettlementReceipt({
           <TransferList
             transfers={summary.transfers}
             currentParticipantId={currentParticipantId}
-            nameOf={(id) => (
-              <>
-                {displayNames.get(id)}
-                {id === currentParticipantId && <span className="block text-xs text-ink-muted">（あなた）</span>}
-              </>
-            )}
+            nameOf={(id) => `${displayNames.get(id)}${id === currentParticipantId ? "（あなた）" : ""}`}
           />
         )}
       </Fold>
