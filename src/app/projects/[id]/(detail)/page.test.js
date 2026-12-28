@@ -68,6 +68,21 @@ describe("プロジェクトの画面を見られる人", () => {
     const error = await open({ tab: "settle" }).catch((e) => e);
     expect(error.message).toBe("NEXT_REDIRECT");
     expect(decodeURIComponent(error.path)).toContain("/projects/trip?tab=settle");
+    expect(error.path).not.toContain("guest=ended");
+  });
+
+  it.each([
+    ["プロジェクトが削除された・メンバーから外された", () => (db.participants = [])],
+    ["復帰用コードが発行し直された", () => (db.participants[1].guestCodeHash = hashGuestCode("M9PN4WRT2K"))],
+  ])("ゲストのコードが使えなくなっていたら（%s）、そのことが分かるようにして移す", async (_reason, change) => {
+    session.current = null;
+    guestCookies.set(guestCookieName("trip"), "K7QM3XRP4N");
+    change();
+    const error = await open({ tab: "settle" }).catch((e) => e);
+    const url = new URL(error.path, "http://localhost");
+    expect(url.pathname).toBe("/");
+    expect(url.searchParams.get("guest")).toBe("ended");
+    expect(url.searchParams.get("callbackUrl")).toBe("/projects/trip?tab=settle");
   });
 });
 

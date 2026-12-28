@@ -84,6 +84,18 @@ export default async function Home({ searchParams }) {
                 アカウントを削除しました。ご利用ありがとうございました。
               </p>
             )}
+            {/* ゲストで開いていたプロジェクトが削除されたときなど、急にトップへ移った理由を知らせる */}
+            {guest === "ended" && (
+              <div role="status" className="mb-6 rounded-xl bg-paper px-4.5 py-3.5 leading-relaxed">
+                <p className="font-bold">このプロジェクトは開けなくなりました</p>
+                <p className="phrase mt-1 text-sm text-ink-sub">
+                  プロジェクトが削除されたか、メンバーから外された可能性があります。
+                </p>
+                <p className="phrase mt-1 text-sm text-ink-sub">
+                  復帰用コードを発行し直した方は新しいコードで、Googleアカウントに引き継いだ方はGoogleでログインすると、元のプロジェクトに戻れます。
+                </p>
+              </div>
+            )}
             <h1 className="heading text-[clamp(38px,6vw,64px)] leading-[1.2]">
               旅行<span className="text-primary">清算</span>アプリ
             </h1>

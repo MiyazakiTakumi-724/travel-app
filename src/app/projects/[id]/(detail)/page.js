@@ -7,13 +7,13 @@ import PaymentsClient from "../PaymentsClient";
 export default async function ProjectDetailPage({ params, searchParams }) {
   const { id } = await params;
   // Googleでログインした人か、ゲスト（復帰用コードの Cookie）のどちらかで参加している人だけが見られる
-  const { participant: me, session, isGuest } = await getActor(id);
+  const { participant: me, session, isGuest, guestEnded } = await getActor(id);
 
   if (!me) {
     if (session?.user?.id) notFound();
     // 開いていたタブ（?tab=）も含めて、ログイン後に同じ画面へ戻す
     const { tab } = await searchParams;
-    redirectToLogin(`/projects/${id}${typeof tab === "string" ? `?tab=${encodeURIComponent(tab)}` : ""}`);
+    redirectToLogin(`/projects/${id}${typeof tab === "string" ? `?tab=${encodeURIComponent(tab)}` : ""}`, { guestEnded });
   }
 
   const project = await prisma.project.findUnique({

@@ -7,11 +7,13 @@ import { LOGIN_REQUIRED, NOT_MEMBER, OWNER_ONLY } from "./access";
 import { isId } from "./ids";
 
 // このプロジェクトで操作しているのは誰か（参加者）を調べる。
-// Googleでログインしていればその人の参加者、していなければゲストの Cookie（復帰用コード）から探す
+// Googleでログインしていればその人の参加者、していなければゲストの Cookie（復帰用コード）から探す。
+// guestEnded は、このブラウザに復帰用コードが残っているのに、もう使えないこと
+// （プロジェクトが削除された・メンバーから外された・コードが発行し直されたなど）
 export async function getActor(projectId) {
   const session = await auth();
   // ID の形をしていなければ、DB を検索せずに「参加者ではない」とする
-  if (!isId(projectId)) return { participant: null, session, isGuest: false };
+  if (!isId(projectId)) return { participant: null, session, isGuest: false, guestEnded: false };
 
   if (session?.user?.id) {
     const participant = await prisma.participant.findFirst({ where: { projectId, userId: session.user.id } });
@@ -22,7 +24,7 @@ export async function getActor(projectId) {
   const participant = await findParticipantByGuestCode(code);
   if (participant?.projectId === projectId && !participant.retired) return { participant, session, isGuest: true };
 
-  return { participant: null, session, isGuest: false };
+  return { participant: null, session, isGuest: false, guestEnded: Boolean(code) };
 }
 
 // 参加者でなければエラーを返す（Server Action 用）

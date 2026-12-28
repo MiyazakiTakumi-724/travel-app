@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
 
-// ログインしていないときはトップ（ログイン画面）へ送り、ログインしたら元のページに戻れるようにする
-export function redirectToLogin(path) {
-  redirect(`/?callbackUrl=${encodeURIComponent(path)}`);
+// ログインしていないときはトップ（ログイン画面）へ送り、ログインしたら元のページに戻れるようにする。
+// ゲストのコードが使えなくなっていたとき（guestEnded）は、トップで理由を知らせる
+export function redirectToLogin(path, { guestEnded = false } = {}) {
+  redirect(`/?callbackUrl=${encodeURIComponent(path)}${guestEnded ? "&guest=ended" : ""}`);
 }
 
 // ログインのあとに戻るページ。このサイトの中のパスだけを受け付け、外のサイトへは飛ばさない。
